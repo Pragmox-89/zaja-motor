@@ -70,8 +70,7 @@
           "defaultChannel": "maintenance",
           "sounds": []
         }
-      ],
-      "expo-network"
+      ]
     ],
     "experiments": {
       "typedRoutes": true
