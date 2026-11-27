@@ -1,286 +1,258 @@
-/** Repuestos — Lista de piezas instaladas + formulario */
+/** Repuestos — piezas instaladas con próximo cambio automático */
 
-import React, { useEffect, useState } from 'react';
-import { Alert, View, Text, TouchableOpacity } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { Alert, View, Text } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useApp, useVehicles, useParts } from '../../context/AppContext';
-import { SafeArea, Screen, Section, Card, PrimaryButton, SecondaryButton, GhostButton, Pill, GearIcon, TopBar, Row, Col, Divider, Input } from '../../components/UI';
+import * as Haptics from 'expo-haptics';
+import { useApp, useParts, useHydrated } from '../../context/AppContext';
+import { PartForm } from '../../components/PartForm';
+import {
+  SafeArea,
+  Screen,
+  Section,
+  Card,
+  PrimaryButton,
+  SecondaryButton,
+  GhostButton,
+  Pill,
+  GearIcon,
+  TopBar,
+  Row,
+  Col,
+  ProgressBar,
+  ConnectionBadge,
+  EmptyState,
+  GearSpinner,
+} from '../../components/UI';
+import { VehicleSwitcher } from '../../components/VehicleSwitcher';
 import { Colors, Spacing, Typography } from '../../theme/colors';
-import { formatKm, formatDate, getPartStatus, generateId } from '../../utils/helpers';
-import { MaintenanceCategory, MAINTENANCE_CATEGORIES_LABELS } from '../../types';
+import { formatKm, formatDate } from '../../utils/helpers';
+import { MAINTENANCE_CATEGORIES_LABELS } from '../../types';
 
 export default function RepuestosScreen() {
   const router = useRouter();
-  const { state, dispatch } = useApp();
-  const vehicles = useVehicles();
+  const { dispatch, connectivity, selectedVehicle } = useApp();
   const parts = useParts();
-  const settings = state.settings;
-
-  const [selectedVehicleId, setSelectedVehicleId] = useState(vehicles[0]?.id || '');
+  const hydrated = useHydrated();
   const [showForm, setShowForm] = useState(false);
-  const [editingPart, setEditingPart] = useState<any>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const vehicle = vehicles.find(v => v.id === selectedVehicleId);
-  const vehicleParts = parts.filter(p => p.vehicleId === selectedVehicleId);
+  const vehicle = selectedVehicle;
+  const vehicleParts = useMemo(
+    () => (vehicle ? parts.filter(p => p.vehicleId === vehicle.id) : []),
+    [parts, vehicle]
+  );
+  const editingPart = editingId ? vehicleParts.find(p => p.id === editingId) ?? null : null;
 
-  useEffect(() => {
-    if (!vehicle) return;
-    const now = Date.now();
-    vehicleParts.forEach(p => {
-      const nextKm = p.installKm + p.intervalKm;
-      const nextDate = p.installDate + p.intervalMonths * 30 * 24 * 60 * 60 * 1000;
-      const status = getPartStatus(p, vehicle.currentKm, settings.notifySoonKm, settings.notifySoonDays);
-      if (status !== p.status || nextKm !== p.nextKm || nextDate !== p.nextDate) {
-        dispatch({ type: 'UPSERT_PART', payload: { ...p, nextKm, nextDate, status, updatedAt: Date.now() } });
-      }
-    });
-  }, [vehicle?.currentKm, settings.notifySoonKm, settings.notifySoonDays]);
-
-  const formState = {
-    commercialName: editingPart?.commercialName || '',
-    category: editingPart?.category || '',
-    installKm: editingPart?.installKm?.toString() || (vehicle?.currentKm?.toString() || ''),
-    installDate: editingPart?.installDate?.toString() || Date.now().toString(),
-    intervalKm: editingPart?.intervalKm?.toString() || '',
-    intervalMonths: editingPart?.intervalMonths?.toString() || '',
-    brand: editingPart?.brand || '',
-    partNumber: editingPart?.partNumber || '',
-    price: editingPart?.price?.toString() || '',
-    notes: editingPart?.notes || '',
-  };
-  const [form, setForm] = useState(formState);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-
-  const validate = () => {
-    const errs: Record<string, string> = {};
-    if (!form.commercialName.trim()) errs.commercialName = 'Nombre comercial requerido';
-    if (!form.installKm || parseInt(form.installKm) < 0) errs.installKm = 'Km instalación inválido';
-    if (!form.intervalKm || parseInt(form.intervalKm) <= 0) errs.intervalKm = 'Intervalo km requerido';
-    if (!form.intervalMonths || parseInt(form.intervalMonths) <= 0) errs.intervalMonths = 'Intervalo meses requerido';
-    setErrors(errs);
-    return Object.keys(errs).length === 0;
-  };
-
-  const handleSubmit = () => {
-    if (!validate() || !vehicle) return;
-    const now = Date.now();
-    const part = editingPart ? { ...editingPart } : { id: generateId(), vehicleId: vehicle.id, createdAt: now };
-    part.commercialName = form.commercialName.trim();
-    part.category = form.category as MaintenanceCategory || undefined;
-    part.installKm = parseInt(form.installKm);
-    part.installDate = parseInt(form.installDate);
-    part.intervalKm = parseInt(form.intervalKm);
-    part.intervalMonths = parseInt(form.intervalMonths);
-    part.brand = form.brand.trim() || undefined;
-    part.partNumber = form.partNumber.trim() || undefined;
-    part.price = form.price ? parseFloat(form.price) : undefined;
-    part.notes = form.notes.trim() || undefined;
-    part.nextKm = part.installKm + part.intervalKm;
-    part.nextDate = part.installDate + part.intervalMonths * 30 * 24 * 60 * 60 * 1000;
-    part.status = getPartStatus(part, vehicle.currentKm, settings.notifySoonKm, settings.notifySoonDays);
-    part.updatedAt = now;
-    dispatch({ type: 'UPSERT_PART', payload: part });
-    resetForm();
-    setShowForm(false);
-  };
-
-  const resetForm = () => {
-    setEditingPart(null);
-    setForm({
-      commercialName: '',
-      category: '',
-      installKm: vehicle?.currentKm?.toString() || '',
-      installDate: Date.now().toString(),
-      intervalKm: '',
-      intervalMonths: '',
-      brand: '',
-      partNumber: '',
-      price: '',
-      notes: '',
-    });
-    setErrors({});
-  };
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    // Los intervalos de repuestos se recalculan solos al abrir la app
+    await new Promise(r => setTimeout(r, 400));
+    setRefreshing(false);
+  }, []);
 
   const handleDelete = (id: string) => {
     Alert.alert('Eliminar repuesto', '¿Seguro?', [
       { text: 'Cancelar', style: 'cancel' },
-      { text: 'Eliminar', style: 'destructive', onPress: () => dispatch({ type: 'DELETE_PART', payload: id }) },
+      {
+        text: 'Eliminar',
+        style: 'destructive',
+        onPress: () => dispatch({ type: 'DELETE_PART', payload: id }),
+      },
     ]);
   };
 
-  const handleEdit = (p: any) => {
-    setEditingPart(p);
-    setForm({
-      commercialName: p.commercialName,
-      category: p.category || '',
-      installKm: p.installKm.toString(),
-      installDate: p.installDate.toString(),
-      intervalKm: p.intervalKm.toString(),
-      intervalMonths: p.intervalMonths.toString(),
-      brand: p.brand || '',
-      partNumber: p.partNumber || '',
-      price: p.price?.toString() || '',
-      notes: p.notes || '',
+  const handleMarkReplaced = (id: string) => {
+    if (!vehicle) return;
+    const part = vehicleParts.find(p => p.id === id);
+    if (!part) return;
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    dispatch({
+      type: 'UPSERT_PART',
+      payload: {
+        ...part,
+        installKm: vehicle.currentKm,
+        installDate: Date.now(),
+        nextKm: vehicle.currentKm + part.intervalKm,
+        nextDate: Date.now() + part.intervalMonths * 30 * 24 * 60 * 60 * 1000,
+        status: 'ok',
+        updatedAt: Date.now(),
+      },
     });
-    setShowForm(true);
   };
 
-  const grouped = {
-    overdue: vehicleParts.filter(p => p.status === 'overdue'),
-    soon: vehicleParts.filter(p => p.status === 'soon'),
-    ok: vehicleParts.filter(p => p.status === 'ok'),
-  };
+  const grouped = useMemo(
+    () => ({
+      overdue: vehicleParts.filter(p => p.status === 'overdue'),
+      soon: vehicleParts.filter(p => p.status === 'soon'),
+      ok: vehicleParts.filter(p => p.status === 'ok'),
+    }),
+    [vehicleParts]
+  );
 
-  if (!vehicle) {
+  if (!hydrated) {
     return (
       <SafeArea>
+        <TopBar title="Repuestos" />
         <Screen>
           <Card style={{ alignItems: 'center', padding: 40 }}>
-            <GearIcon size={48} />
-            <Text style={{ ...Typography.h2, color: Colors.text, marginTop: Spacing.md }}>Sin vehículo</Text>
-            <Text style={{ ...Typography.body, color: Colors.textMuted, marginTop: Spacing.xs, textAlign: 'center' }}>
-              Selecciona un vehículo en la pestaña Vehículos.
-            </Text>
+            <GearSpinner size={40} />
           </Card>
         </Screen>
       </SafeArea>
     );
   }
 
+  if (!vehicle) {
+    return (
+      <SafeArea>
+        <TopBar title="Repuestos" />
+        <Screen>
+          <EmptyState
+            title="Sin vehículo"
+            message="Selecciona o agrega un vehículo en la pestaña Vehículos para registrar repuestos."
+            action={<PrimaryButton label="Ir a Vehículos" onPress={() => router.push('/vehiculos')} />}
+          />
+        </Screen>
+      </SafeArea>
+    );
+  }
+
+  const renderPart = (part: (typeof vehicleParts)[number]) => {
+    const kmLeft = part.nextKm - vehicle.currentKm;
+    const progress = Math.min(1, Math.max(0, 1 - kmLeft / Math.max(1, part.intervalKm)));
+    return (
+      <Card key={part.id} style={{ marginBottom: Spacing.sm, padding: Spacing.md }}>
+        <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <Col style={{ flex: 1 }}>
+            <Row style={{ alignItems: 'center', gap: Spacing.sm }}>
+              <GearIcon size={18} />
+              <Text style={[Typography.bodyBold, { color: Colors.text, flex: 1 }]}>
+                {part.commercialName}
+              </Text>
+            </Row>
+            {part.category && (
+              <Text style={[Typography.caption, { color: Colors.textDim, marginTop: 2 }]}>
+                {MAINTENANCE_CATEGORIES_LABELS[part.category]}
+                {part.brand ? ` · ${part.brand}` : ''}
+              </Text>
+            )}
+            <Text style={[Typography.captionBold, { color: Colors.textMuted, marginTop: 3 }]}>
+              {part.status === 'overdue'
+                ? `VENCIDO HACE ${formatKm(Math.abs(kmLeft))}`
+                : `FALTAN ${formatKm(Math.max(0, kmLeft))}`}{' '}
+              · {formatDate(part.nextDate)}
+            </Text>
+            <Text style={[Typography.caption, { color: Colors.textDim, marginTop: 1 }]}>
+              Instalado a {formatKm(part.installKm)} km · Vida útil {formatKm(part.intervalKm)} km
+              {part.autoInterval ? ' · AUTO' : ''}
+            </Text>
+          </Col>
+          <Pill variant={part.status}>
+            {part.status === 'overdue' ? 'VENCIDO' : part.status === 'soon' ? 'PRONTO' : 'OK'}
+          </Pill>
+        </Row>
+        <ProgressBar
+          progress={progress}
+          color={part.status === 'overdue' ? Colors.danger : part.status === 'soon' ? Colors.warn : Colors.ok}
+          height={4}
+          style={{ marginTop: Spacing.sm }}
+        />
+        <Row style={{ gap: Spacing.sm, marginTop: Spacing.sm }}>
+          <PrimaryButton
+            label="Reemplazado"
+            icon="✓"
+            onPress={() => handleMarkReplaced(part.id)}
+            style={{ flex: 1, minHeight: 40, paddingVertical: Spacing.sm }}
+          />
+          <GhostButton
+            label="Editar"
+            onPress={() => {
+              setEditingId(part.id);
+              setShowForm(true);
+            }}
+          />
+          <GhostButton label="Eliminar" onPress={() => handleDelete(part.id)} />
+        </Row>
+      </Card>
+    );
+  };
+
   return (
     <SafeArea>
-      <TopBar title="Repuestos" action={
-        <TouchableOpacity onPress={() => { resetForm(); setShowForm(true); }}>
-          <Text style={{ ...Typography.button, color: Colors.accent }}>＋</Text>
-        </TouchableOpacity>
-      } />
-      <Screen>
-        {vehicles.length > 1 && (
-          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.lg }}>
-            <GearIcon size={24} />
-            <Col>
-              <Text style={{ ...Typography.caption, color: Colors.textMuted }}>Vehículo activo</Text>
-              <Text style={{ ...Typography.body, color: Colors.text }}>{vehicle.brand} {vehicle.model} · {vehicle.plate}</Text>
-            </Col>
-            <TouchableOpacity onPress={() => router.push('/vehiculos')}>
-              <Text style={{ ...Typography.caption, color: Colors.accent }}>Cambiar</Text>
-            </TouchableOpacity>
-          </Card>
-        )}
+      <TopBar
+        title="Repuestos"
+        subtitle={vehicle.brand + ' ' + vehicle.model}
+        action={
+          <Row style={{ gap: Spacing.sm }}>
+            <ConnectionBadge online={connectivity.isInternetReachable} label={connectivity.label} />
+            <GearIcon
+              onPress={() => {
+                setEditingId(null);
+                setShowForm(true);
+              }}
+              size={24}
+            />
+          </Row>
+        }
+      />
+      <Screen refreshing={refreshing} onRefresh={handleRefresh}>
+        <VehicleSwitcher />
 
         {showForm && (
-          <Card style={{ marginBottom: Spacing.lg }}>
-            <Text style={{ ...Typography.h3, color: Colors.text, marginBottom: Spacing.md }}>
-              {editingPart ? 'Editar repuesto' : 'Registrar repuesto instalado'}
-            </Text>
-            <Input label="Nombre comercial (Perú)" value={form.commercialName} onChangeText={t => setForm({ ...form, commercialName: t })} placeholder="Ej: Pastilla freno Bosch BP123" error={errors.commercialName} />
-            <Input label="Categoría (opcional)" value={form.category} onChangeText={t => setForm({ ...form, category: t })} placeholder="pastillas_freno_del, filtro_aceite, etc." />
-            <Row style={{ gap: Spacing.md }}>
-              <Col>
-                <Input label="Km instalación" value={form.installKm} onChangeText={t => setForm({ ...form, installKm: t })} placeholder={vehicle.currentKm.toString()} keyboardType="numeric" error={errors.installKm} />
-              </Col>
-              <Col>
-                <Input label="Fecha instalación" value={form.installDate} onChangeText={t => setForm({ ...form, installDate: t })} placeholder={Date.now().toString()} keyboardType="numeric" />
-              </Col>
-            </Row>
-            <Row style={{ gap: Spacing.md }}>
-              <Col>
-                <Input label="Intervalo km" value={form.intervalKm} onChangeText={t => setForm({ ...form, intervalKm: t })} placeholder="30000" keyboardType="numeric" error={errors.intervalKm} />
-              </Col>
-              <Col>
-                <Input label="Intervalo meses" value={form.intervalMonths} onChangeText={t => setForm({ ...form, intervalMonths: t })} placeholder="24" keyboardType="numeric" error={errors.intervalMonths} />
-              </Col>
-            </Row>
-            <Input label="Marca (opcional)" value={form.brand} onChangeText={t => setForm({ ...form, brand: t })} placeholder="Bosch, Akebono, TRW, Mann, etc." />
-            <Input label="Número de parte (opcional)" value={form.partNumber} onChangeText={t => setForm({ ...form, partNumber: t })} placeholder="BP123, 1457433780, etc." />
-            <Input label="Precio S/ (opcional)" value={form.price} onChangeText={t => setForm({ ...form, price: t })} placeholder="180.00" keyboardType="decimal-pad" />
-            <Input label="Notas (opcional)" value={form.notes} onChangeText={t => setForm({ ...form, notes: t })} placeholder="Observaciones..." />
-            <Row style={{ gap: Spacing.md, marginTop: Spacing.md }}>
-              <PrimaryButton label={editingPart ? 'Guardar' : 'Registrar'} onPress={handleSubmit} style={{ flex: 1 }} />
-              <SecondaryButton label="Cancelar" onPress={() => { setShowForm(false); resetForm(); }} style={{ flex: 1 }} />
-            </Row>
-          </Card>
-        )}
-
-        {grouped.overdue.length > 0 && (
-          <Section title={`Por reemplazar (${grouped.overdue.length})`}>
-            {grouped.overdue.map(part => (
-              <Card key={part.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: Spacing.md, marginBottom: Spacing.sm }}>
-                <Col>
-                  <Row style={{ alignItems: 'center', gap: Spacing.sm }}>
-                    <GearIcon size={18} />
-                    <Text style={{ ...Typography.body, color: Colors.text }}>{part.commercialName}</Text>
-                  </Row>
-                  <Text style={{ ...Typography.caption, color: Colors.textMuted, marginTop: 2 }}>
-                    {part.category ? MAINTENANCE_CATEGORIES_LABELS[part.category] + ' · ' : ''}
-                    Instalado a {formatKm(part.installKm)} km · Vencido hace {formatKm(Math.abs(part.nextKm - vehicle.currentKm))} km
-                  </Text>
-                </Col>
-                <Row style={{ gap: Spacing.xs }}>
-                  <Pill variant="overdue">VENCIDO</Pill>
-                  <GhostButton label="Editar" onPress={() => handleEdit(part)} style={{ paddingHorizontal: Spacing.sm }} />
-                  <GhostButton label="Eliminar" onPress={() => handleDelete(part.id)} style={{ paddingHorizontal: Spacing.sm }} />
-                </Row>
-              </Card>
-            ))}
-          </Section>
-        )}
-
-        {grouped.soon.length > 0 && (
-          <Section title={`Próximos (${grouped.soon.length})`}>
-            {grouped.soon.map(part => (
-              <Card key={part.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: Spacing.md, marginBottom: Spacing.sm }}>
-                <Col>
-                  <Row style={{ alignItems: 'center', gap: Spacing.sm }}>
-                    <GearIcon size={18} />
-                    <Text style={{ ...Typography.body, color: Colors.text }}>{part.commercialName}</Text>
-                  </Row>
-                  <Text style={{ ...Typography.caption, color: Colors.textMuted, marginTop: 2 }}>
-                    {part.category ? MAINTENANCE_CATEGORIES_LABELS[part.category] + ' · ' : ''}
-                    Faltan {formatKm(Math.max(0, part.nextKm - vehicle.currentKm))} km · {formatDate(part.nextDate)}
-                  </Text>
-                </Col>
-                <Row style={{ gap: Spacing.xs }}>
-                  <Pill variant="soon">PRONTO</Pill>
-                  <GhostButton label="Editar" onPress={() => handleEdit(part)} style={{ paddingHorizontal: Spacing.sm }} />
-                  <GhostButton label="Eliminar" onPress={() => handleDelete(part.id)} style={{ paddingHorizontal: Spacing.sm }} />
-                </Row>
-              </Card>
-            ))}
-          </Section>
-        )}
-
-        {grouped.ok.length > 0 && (
-          <Section title={`Al día (${grouped.ok.length})`}>
-            {grouped.ok.map(part => (
-              <Card key={part.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: Spacing.md, marginBottom: Spacing.sm }}>
-                <Col>
-                  <Row style={{ alignItems: 'center', gap: Spacing.sm }}>
-                    <GearIcon size={18} />
-                    <Text style={{ ...Typography.body, color: Colors.text }}>{part.commercialName}</Text>
-                  </Row>
-                  <Text style={{ ...Typography.caption, color: Colors.textMuted, marginTop: 2 }}>
-                    {part.category ? MAINTENANCE_CATEGORIES_LABELS[part.category] + ' · ' : ''}
-                    Próximo en {formatKm(Math.max(0, part.nextKm - vehicle.currentKm))} km · {formatDate(part.nextDate)}
-                  </Text>
-                </Col>
-                <Row style={{ gap: Spacing.xs }}>
-                  <Pill variant="ok">OK</Pill>
-                  <GhostButton label="Editar" onPress={() => handleEdit(part)} style={{ paddingHorizontal: Spacing.sm }} />
-                  <GhostButton label="Eliminar" onPress={() => handleDelete(part.id)} style={{ paddingHorizontal: Spacing.sm }} />
-                </Row>
-              </Card>
-            ))}
-          </Section>
+          <View style={{ marginBottom: Spacing.lg }}>
+            <PartForm
+              vehicle={vehicle}
+              part={editingPart}
+              onSaved={() => {
+                setShowForm(false);
+                setEditingId(null);
+              }}
+              onCancel={() => {
+                setShowForm(false);
+                setEditingId(null);
+              }}
+            />
+          </View>
         )}
 
         {vehicleParts.length === 0 && !showForm && (
-          <Card style={{ alignItems: 'center', padding: 40 }}>
-            <GearIcon size={32} />
-            <Text style={{ ...Typography.body, color: Colors.textMuted, marginTop: Spacing.sm, textAlign: 'center' }}>
-              No hay repuestos registrados. Toca + para agregar el primero.
-            </Text>
-          </Card>
+          <EmptyState
+            title="Sin repuestos registrados"
+            message="Registra las piezas que ya cambiaste. Zaja Motor calcula solo el kilometraje del próximo cambio."
+            action={
+              <PrimaryButton
+                label="Registrar repuesto"
+                icon="＋"
+                onPress={() => {
+                  setEditingId(null);
+                  setShowForm(true);
+                }}
+              />
+            }
+          />
+        )}
+
+        {grouped.overdue.length > 0 && (
+          <Section title={`Por reemplazar (${grouped.overdue.length})`}>{grouped.overdue.map(renderPart)}</Section>
+        )}
+        {grouped.soon.length > 0 && (
+          <Section title={`Próximos (${grouped.soon.length})`}>{grouped.soon.map(renderPart)}</Section>
+        )}
+        {grouped.ok.length > 0 && (
+          <Section title={`Al día (${grouped.ok.length})`}>{grouped.ok.map(renderPart)}</Section>
+        )}
+
+        {vehicleParts.length > 0 && !showForm && (
+          <SecondaryButton
+            label="Agregar otro repuesto"
+            icon="＋"
+            onPress={() => {
+              setEditingId(null);
+              setShowForm(true);
+            }}
+          />
         )}
       </Screen>
     </SafeArea>

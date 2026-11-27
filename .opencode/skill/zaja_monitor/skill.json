@@ -1,0 +1,17 @@
+{
+  "name": "Zaja Motor Monitor",
+  "description": "Monitoreo y visualización del progreso de Zaja Motor desde OpenCode",
+  "version": "1.0.0",
+  "author": "Pragmox-89",
+  "tools": [
+    "check_build_status",
+    "get_latest_apk_url",
+    "view_expo_logs",
+    "check_local_server",
+    "run_typecheck",
+    "run_lint"
+  ],
+  "hooks": {
+    "on_session_start": "echo '🔧 Zaja Motor Monitor activo - usa las tools de zaja_monitor'"
+  }
+}

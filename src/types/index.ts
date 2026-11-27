@@ -1,5 +1,7 @@
 /** Tipos centrales de Zaja Motor */
 
+export type UsageType = 'normal' | 'severe';
+
 export interface Vehicle {
   id: string;
   brand: string;           // Toyota, Honda, etc.
@@ -8,6 +10,10 @@ export interface Vehicle {
   plate: string;           // ABC-123
   vin?: string;            // 17 chars - bin tarjeta propiedad
   currentKm: number;       // km actual (manual + GPS)
+  usage: UsageType;        // 'severe' acorta intervalos (taxi, delivery, carga)
+  fuelType?: string;       // "Gasoline", "Diesel", "Electric"
+  engine?: string;         // descripción del motor (online)
+  lastSyncAt?: number;     // última sincronización de datos online
   createdAt: number;
   updatedAt: number;
 }
@@ -30,6 +36,9 @@ export type MaintenanceCategory =
   | 'bateria'
   | 'amortiguadores'
   | 'alineacion_balanceo'
+  | 'transmision'
+  | 'frenos_estacionamiento'
+  | 'filtro_aire_carbon'
   | 'otros';
 
 export interface MaintenanceRule {
@@ -41,6 +50,8 @@ export interface MaintenanceRule {
   severeIntervalKm?: number;       // uso severo (taxi, ciudad, etc.)
   severeIntervalMonths?: number;
   description?: string;
+  /** Fuente de la regla: catálogo curado, ajuste por especificación online, etc. */
+  origin?: 'catalogo' | 'marca' | 'online' | 'ajuste-tec';
 }
 
 export interface MaintenanceTask {
@@ -56,6 +67,8 @@ export interface MaintenanceTask {
   nextDate: number;        // calculado: lastDate + intervalMonths
   status: 'ok' | 'soon' | 'overdue';  // derivado
   notes?: string;
+  /** Marca si el intervalo fue asignado automáticamente */
+  autoInterval?: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -64,10 +77,10 @@ export interface SparePart {
   id: string;
   vehicleId: string;
   commercialName: string;      // nombre comercial Perú: "Pastilla freno Bosch BP123"
-  category?: MaintenanceCategory; // opcional, para ligar a regla
+  category?: MaintenanceCategory; // detectada automáticamente del catálogo
   installKm: number;           // km en que se instaló
   installDate: number;         // fecha instalación
-  intervalKm: number;          // vida útil en km (del fabricante o regla)
+  intervalKm: number;          // vida útil en km (del fabricante o catálogo)
   intervalMonths: number;      // vida útil en meses
   nextKm: number;              // installKm + intervalKm
   nextDate: number;            // installDate + intervalMonths
@@ -76,14 +89,26 @@ export interface SparePart {
   price?: number;              // precio pagado (soles)
   notes?: string;
   status: 'ok' | 'soon' | 'overdue';
+  /** true cuando el intervalo proviene del catálogo automático */
+  autoInterval?: boolean;
+  /** Etiqueta de la pieza detectada (p.ej. "Pastillas de freno") */
+  matchedLabel?: string;
   createdAt: number;
   updatedAt: number;
 }
 
+export type LookupSource = 'local' | 'api' | 'manual' | 'catalogo';
+
 export interface MaintenanceLookupResult {
-  vehicleKey: string;          // marca|modelo|año|vin?
+  vehicleKey: string;          // marca|modelo|año
   rules: MaintenanceRule[];
-  source: 'local' | 'api' | 'manual';
+  source: LookupSource;
+  /** true cuando los datos se obtuvieron de internet */
+  online: boolean;
+  /** Marca/modelo/año normalizados por la fuente online */
+  matchedVehicle?: { brand: string; model: string; year: number };
+  /** Motor / combustible detectados online */
+  vehicleSpec?: { engine?: string; fuelType?: string };
   fetchedAt: number;
 }
 
@@ -92,6 +117,9 @@ export interface AppSettings {
   notifySoonKm: number;        // avisar X km antes
   notifySoonDays: number;      // avisar X días antes
   useGpsTracking: boolean;     // trackear km con GPS
+  autoLookup: boolean;         // buscar intervalos online automáticamente
+  autoNotifications: boolean;  // reprogramar recordatorios al cambiar datos
+  dataSaver: boolean;          // no refrescar datos online en segundo plano
   theme: 'dark' | 'light';     // futuro
   unit: 'km' | 'mi';           // km para Perú
 }
@@ -101,6 +129,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   notifySoonKm: 500,
   notifySoonDays: 30,
   useGpsTracking: true,
+  autoLookup: true,
+  autoNotifications: true,
+  dataSaver: false,
   theme: 'dark',
   unit: 'km',
 };
@@ -123,5 +154,33 @@ export const MAINTENANCE_CATEGORIES_LABELS: Record<MaintenanceCategory, string> 
   bateria: 'Batería',
   amortiguadores: 'Amortiguadores',
   alineacion_balanceo: 'Alineación y balanceo',
+  transmision: 'Aceite de transmisión',
+  frenos_estacionamiento: 'Freno de estacionamiento',
+  filtro_aire_carbon: 'Filtro de aire (carbón)',
   otros: 'Otro mantenimiento',
+};
+
+/** Etiquetas cortas para chips / píldoras */
+export const MAINTENANCE_CATEGORIES_SHORT: Record<MaintenanceCategory, string> = {
+  aceite: 'Aceite',
+  filtro_aceite: 'Filtro aceite',
+  filtro_aire: 'Filtro aire',
+  filtro_combustible: 'Filtro comb.',
+  filtro_cabina: 'Filtro cabina',
+  pastillas_freno_del: 'Pastillas del.',
+  pastillas_freno_tras: 'Pastillas tras.',
+  discos_freno_del: 'Discos del.',
+  discos_freno_tras: 'Discos tras.',
+  liquido_frenos: 'Liq. frenos',
+  refrigerante: 'Refrigerante',
+  correa_distribucion: 'Correa dist.',
+  correa_accesorios: 'Correa acc.',
+  bujias: 'Bujías',
+  bateria: 'Batería',
+  amortiguadores: 'Amortiguadores',
+  alineacion_balanceo: 'Alineación',
+  transmision: 'Transmisión',
+  frenos_estacionamiento: 'Freno estac.',
+  filtro_aire_carbon: 'Filtro carbón',
+  otros: 'Otros',
 };

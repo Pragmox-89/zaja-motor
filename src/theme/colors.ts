@@ -1,31 +1,37 @@
+export { Typography, Fonts } from './typography';
+
 export const Colors = {
   // Base oscuro "taller/automotriz"
-  bg: '#1B1E24',
-  surface: '#242932',
-  surface2: '#22262E',
-  line: '#333A45',
-  lineStrong: '#3A414D',
+  bg: '#161920',
+  surface: '#21252E',
+  surface2: '#1C2029',
+  surface3: '#2A2F3A',
+  line: '#343B47',
+  lineStrong: '#414957',
 
   // Texto
-  text: '#ECEFF1',
-  textMuted: '#98A2AD',
-  textDim: '#5C6672',
+  text: '#F0F3F7',
+  textMuted: '#9AA5B4',
+  textDim: '#616B7A',
 
   // Acento ámbar industrial
   accent: '#F5A623',
   accentText: '#14161B',
   accentSoft: '#F5A62322',
+  accentGlow: '#F5A62333',
 
   // Estados
-  ok: '#7FB685',
-  okSoft: '#7FB68522',
+  ok: '#6FC287',
+  okSoft: '#6FC28722',
   warn: '#F5A623',
   warnSoft: '#F5A62322',
-  danger: '#E0705A',
-  dangerSoft: '#E0705A22',
+  danger: '#E86F5A',
+  dangerSoft: '#E86F5A22',
+  info: '#5B9BD5',
+  infoSoft: '#5B9BD522',
 
   // Overlay
-  overlay: 'rgba(27,30,36,0.85)',
+  overlay: 'rgba(22,25,32,0.9)',
 };
 
 export const Spacing = {
@@ -36,30 +42,26 @@ export const Radii = {
   sm: 4, md: 6, lg: 8, xl: 12, round: 999,
 };
 
-export const Typography = {
-  h1: { fontSize: 28, fontWeight: '400' as const, letterSpacing: 0.5 },
-  h2: { fontSize: 22, fontWeight: '400' as const, letterSpacing: 0.3 },
-  h3: { fontSize: 18, fontWeight: '500' as const },
-  body: { fontSize: 14, lineHeight: 20 },
-  bodySmall: { fontSize: 12, lineHeight: 18 },
-  caption: { fontSize: 11, lineHeight: 16, letterSpacing: 0.5 },
-  button: { fontSize: 11, fontWeight: '700' as const, letterSpacing: 1.6, textTransform: 'uppercase' as const },
-  eyebrow: { fontSize: 9, fontWeight: '700' as const, letterSpacing: 2, textTransform: 'uppercase' as const },
-};
-
 export const Shadows = {
   card: {
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
     elevation: 3,
   },
   modal: {
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.35,
+    shadowOpacity: 0.4,
     shadowRadius: 20,
     elevation: 10,
+  },
+  glow: {
+    shadowColor: '#F5A623',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.5,
+    shadowRadius: 12,
+    elevation: 8,
   },
 };

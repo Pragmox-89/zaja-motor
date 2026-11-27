@@ -1,22 +1,72 @@
-/** Componentes base de UI - Tema automotriz serio */
+/** Componentes base de UI — Tema automotriz serio (Inter bold + ámbar industrial) */
 
-import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, TextInput, ScrollView, ActivityIndicator, Platform } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  TextInput,
+  ScrollView,
+  ActivityIndicator,
+  Platform,
+  Animated,
+  Easing,
+  RefreshControl,
+} from 'react-native';
 import { Colors, Spacing, Radii, Typography, Shadows } from '../theme/colors';
+
+const MONTH_NAMES = [
+  'ene', 'feb', 'mar', 'abr', 'may', 'jun',
+  'jul', 'ago', 'set', 'oct', 'nov', 'dic',
+];
+
+// ============================================================================
+// ESTRUCTURA
+// ============================================================================
 
 export const SafeArea = ({ children, style }: { children: React.ReactNode; style?: any }) => (
   <View style={[styles.safe, style]}>{children}</View>
 );
 
-export const Screen = ({ children, style }: { children: React.ReactNode; style?: any }) => (
-  <ScrollView contentContainerStyle={[styles.screen, style]} showsVerticalScrollIndicator={false}>
+export const Screen = ({
+  children,
+  style,
+  refreshing,
+  onRefresh,
+}: {
+  children: React.ReactNode;
+  style?: any;
+  refreshing?: boolean;
+  onRefresh?: () => void;
+}) => (
+  <ScrollView
+    contentContainerStyle={[styles.screen, style]}
+    showsVerticalScrollIndicator={false}
+    refreshControl={
+      onRefresh ? (
+        <RefreshControl
+          refreshing={!!refreshing}
+          onRefresh={onRefresh}
+          tintColor={Colors.accent}
+          colors={[Colors.accent]}
+          progressBackgroundColor={Colors.surface}
+        />
+      ) : undefined
+    }
+  >
     {children}
   </ScrollView>
 );
 
-export const Section = ({ children, title, action, style }: { 
-  children: React.ReactNode; 
-  title?: string; 
+export const Section = ({
+  children,
+  title,
+  action,
+  style,
+}: {
+  children: React.ReactNode;
+  title?: string;
   action?: React.ReactNode;
   style?: any;
 }) => (
@@ -31,15 +81,35 @@ export const Section = ({ children, title, action, style }: {
   </View>
 );
 
-export const Card = ({ children, style, ...props }: { 
-  children: React.ReactNode; 
+export const Card = ({
+  children,
+  style,
+  ...props
+}: {
+  children: React.ReactNode;
   style?: any;
   [key: string]: any;
 }) => (
-  <View style={[styles.card, styles.cardBase, style]} {...props}>
+  <View style={[styles.card, style]} {...props}>
     {children}
   </View>
 );
+
+export const Divider = ({ style }: { style?: any }) => (
+  <View style={[styles.divider, style]} />
+);
+
+export const Row = ({ children, style, ...props }: { children: React.ReactNode; style?: any; [key: string]: any }) => (
+  <View style={[styles.row, style]} {...props}>{children}</View>
+);
+
+export const Col = ({ children, style, flex = 1, ...props }: { children: React.ReactNode; style?: any; flex?: number; [key: string]: any }) => (
+  <View style={[styles.col, { flex }, style]} {...props}>{children}</View>
+);
+
+// ============================================================================
+// BOTONES
+// ============================================================================
 
 export const PrimaryButton = ({
   label,
@@ -47,6 +117,7 @@ export const PrimaryButton = ({
   disabled = false,
   loading = false,
   style,
+  icon,
   ...props
 }: {
   label: string;
@@ -54,6 +125,7 @@ export const PrimaryButton = ({
   disabled?: boolean;
   loading?: boolean;
   style?: any;
+  icon?: string;
   [key: string]: any;
 }) => (
   <TouchableOpacity
@@ -66,12 +138,44 @@ export const PrimaryButton = ({
     {loading ? (
       <ActivityIndicator color={Colors.accentText} size="small" />
     ) : (
-      <Text style={[Typography.button, { color: Colors.accentText }]}>{label}</Text>
+      <Text style={[Typography.button, { color: Colors.accentText }]}>
+        {icon ? `${icon}  ` : ''}
+        {label}
+      </Text>
     )}
   </TouchableOpacity>
 );
 
 export const SecondaryButton = ({
+  label,
+  onPress,
+  disabled = false,
+  style,
+  icon,
+  ...props
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  style?: any;
+  icon?: string;
+  [key: string]: any;
+}) => (
+  <TouchableOpacity
+    style={[styles.btnSecondary, disabled && styles.btnDisabled, style]}
+    onPress={onPress}
+    disabled={disabled}
+    activeOpacity={0.85}
+    {...props}
+  >
+    <Text style={[Typography.button, { color: Colors.accent }]}>
+      {icon ? `${icon}  ` : ''}
+      {label}
+    </Text>
+  </TouchableOpacity>
+);
+
+export const DangerButton = ({
   label,
   onPress,
   disabled = false,
@@ -85,13 +189,13 @@ export const SecondaryButton = ({
   [key: string]: any;
 }) => (
   <TouchableOpacity
-    style={[styles.btnSecondary, disabled && styles.btnDisabled, style]}
+    style={[styles.btnDanger, disabled && styles.btnDisabled, style]}
     onPress={onPress}
     disabled={disabled}
     activeOpacity={0.85}
     {...props}
   >
-    <Text style={[Typography.button, { color: Colors.accent }]}>{label}</Text>
+    <Text style={[Typography.button, { color: Colors.danger }]}>{label}</Text>
   </TouchableOpacity>
 );
 
@@ -99,11 +203,13 @@ export const GhostButton = ({
   label,
   onPress,
   style,
+  icon,
   ...props
 }: {
   label: string;
   onPress: () => void;
   style?: any;
+  icon?: string;
   [key: string]: any;
 }) => (
   <TouchableOpacity
@@ -112,9 +218,16 @@ export const GhostButton = ({
     activeOpacity={0.7}
     {...props}
   >
-    <Text style={[Typography.caption, { color: Colors.accent }]}>{label}</Text>
+    <Text style={[Typography.captionBold, { color: Colors.accent }]}>
+      {icon ? `${icon} ` : ''}
+      {label}
+    </Text>
   </TouchableOpacity>
 );
+
+// ============================================================================
+// INPUTS
+// ============================================================================
 
 export const Input = ({
   label,
@@ -123,6 +236,8 @@ export const Input = ({
   placeholder,
   keyboardType = 'default',
   error,
+  hint,
+  editable = true,
   style,
   ...props
 }: {
@@ -130,25 +245,153 @@ export const Input = ({
   value: string;
   onChangeText: (t: string) => void;
   placeholder?: string;
-  keyboardType?: 'default' | 'numeric' | 'decimal-pad' | 'email-address';
+  keyboardType?: 'default' | 'numeric' | 'decimal-pad' | 'email-address' | 'phone-pad';
   error?: string;
+  hint?: string;
+  editable?: boolean;
   style?: any;
   [key: string]: any;
 }) => (
   <View style={[styles.inputGroup, style]}>
     {label && <Text style={styles.inputLabel}>{label}</Text>}
     <TextInput
-      style={[styles.input, error && styles.inputError, { color: Colors.text }]}
+      style={[
+        styles.input,
+        error && styles.inputError,
+        !editable && styles.inputDisabled,
+        { color: Colors.text },
+      ]}
       value={value}
       onChangeText={onChangeText}
       placeholder={placeholder}
       placeholderTextColor={Colors.textDim}
       keyboardType={keyboardType}
+      editable={editable}
+      autoCorrect={false}
       {...props}
     />
-    {error && <Text style={styles.inputErrorText}>{error}</Text>}
+    {error ? (
+      <Text style={styles.inputErrorText}>{error}</Text>
+    ) : hint ? (
+      <Text style={styles.inputHint}>{hint}</Text>
+    ) : null}
   </View>
 );
+
+/** Selector por chips (evita modales y es más rápido de usar). */
+export const ChipSelect = <T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  style,
+  scrollable = true,
+}: {
+  label?: string;
+  options: { value: T; label: string }[];
+  value: T | null | undefined;
+  onChange: (v: T) => void;
+  style?: any;
+  scrollable?: boolean;
+}) => {
+  const content = options.map(opt => {
+    const active = opt.value === value;
+    return (
+      <TouchableOpacity
+        key={opt.value}
+        onPress={() => onChange(opt.value)}
+        activeOpacity={0.75}
+        style={[styles.chip, active && styles.chipActive]}
+      >
+        <Text style={[styles.chipText, active && styles.chipTextActive]}>{opt.label}</Text>
+      </TouchableOpacity>
+    );
+  });
+
+  return (
+    <View style={[styles.inputGroup, style]}>
+      {label && <Text style={styles.inputLabel}>{label}</Text>}
+      {scrollable ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: Spacing.sm, paddingVertical: 2 }}
+        >
+          {content}
+        </ScrollView>
+      ) : (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm }}>{content}</View>
+      )}
+    </View>
+  );
+};
+
+/** Campo de fecha con stepper inline (sin dependencias nativas, cross-platform). */
+export const DateField = ({
+  label,
+  value,
+  onChange,
+  style,
+}: {
+  label?: string;
+  value: number;
+  onChange: (ts: number) => void;
+  style?: any;
+}) => {
+  const d = new Date(value);
+
+  const set = (y: number, m: number, day: number) => {
+    const next = new Date(y, m, day, d.getHours(), d.getMinutes());
+    onChange(next.getTime());
+  };
+
+  const shift = (field: 'day' | 'month' | 'year', delta: number) => {
+    if (field === 'day') set(d.getFullYear(), d.getMonth(), d.getDate() + delta);
+    if (field === 'month') {
+      const nd = new Date(d.getFullYear(), d.getMonth() + delta, 1);
+      const maxDay = new Date(nd.getFullYear(), nd.getMonth() + 1, 0).getDate();
+      set(nd.getFullYear(), nd.getMonth(), Math.min(d.getDate(), maxDay));
+    }
+    if (field === 'year') {
+      const maxDay = new Date(d.getFullYear() + delta, d.getMonth() + 1, 0).getDate();
+      set(d.getFullYear() + delta, d.getMonth(), Math.min(d.getDate(), maxDay));
+    }
+  };
+
+  const stepper = (field: 'day' | 'month' | 'year', text: string) => (
+    <View style={styles.stepper}>
+      <TouchableOpacity onPress={() => shift(field, -1)} style={styles.stepBtn} activeOpacity={0.7}>
+        <Text style={styles.stepBtnText}>−</Text>
+      </TouchableOpacity>
+      <Text style={styles.stepValue}>{text}</Text>
+      <TouchableOpacity onPress={() => shift(field, 1)} style={styles.stepBtn} activeOpacity={0.7}>
+        <Text style={styles.stepBtnText}>+</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
+  return (
+    <View style={[styles.inputGroup, style]}>
+      {label && <Text style={styles.inputLabel}>{label}</Text>}
+      <View style={styles.dateRow}>
+        {stepper('day', String(d.getDate()).padStart(2, '0'))}
+        {stepper('month', MONTH_NAMES[d.getMonth()])}
+        {stepper('year', String(d.getFullYear()))}
+      </View>
+      <TouchableOpacity
+        onPress={() => onChange(Date.now())}
+        style={styles.todayBtn}
+        activeOpacity={0.75}
+      >
+        <Text style={styles.todayText}>Hoy</Text>
+      </TouchableOpacity>
+    </View>
+  );
+};
+
+// ============================================================================
+// INDICADORES
+// ============================================================================
 
 export const Pill = ({
   children,
@@ -156,7 +399,7 @@ export const Pill = ({
   style,
 }: {
   children: React.ReactNode;
-  variant?: 'default' | 'ok' | 'soon' | 'overdue';
+  variant?: 'default' | 'ok' | 'soon' | 'overdue' | 'accent' | 'info';
   style?: any;
 }) => {
   const colors = {
@@ -164,56 +407,194 @@ export const Pill = ({
     ok: { bg: Colors.okSoft, text: Colors.ok, border: Colors.ok },
     soon: { bg: Colors.warnSoft, text: Colors.warn, border: Colors.warn },
     overdue: { bg: Colors.dangerSoft, text: Colors.danger, border: Colors.danger },
+    accent: { bg: Colors.accentSoft, text: Colors.accent, border: Colors.accent },
+    info: { bg: Colors.infoSoft, text: Colors.info, border: Colors.info },
   }[variant];
+
   return (
     <View style={[styles.pill, { backgroundColor: colors.bg, borderColor: colors.border }, style]}>
-      <Text style={[Typography.caption, { color: colors.text }]}>{children}</Text>
+      <Text style={[Typography.captionBold, { color: colors.text }]}>{children}</Text>
     </View>
   );
 };
 
+/** Barra de progreso animada. */
 export const ProgressBar = ({
   progress,
   style,
+  color,
+  height = 6,
 }: {
-  progress: number; // 0-1
+  progress: number;
   style?: any;
-}) => (
-  <View style={[styles.progressTrack, style]}>
-    <View
-      style={[
-        styles.progressFill,
-        { width: `${Math.min(100, Math.max(0, progress * 100))}%`, backgroundColor: Colors.accent },
-      ]}
-    />
-  </View>
-);
+  color?: string;
+  height?: number;
+}) => {
+  const anim = useRef(new Animated.Value(0)).current;
 
-export const Divider = ({ style }: { style?: any }) => (
-  <View style={[styles.divider, style]} />
-);
+  useEffect(() => {
+    Animated.timing(anim, {
+      toValue: Math.min(1, Math.max(0, progress)),
+      duration: 550,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+  }, [progress, anim]);
 
-export const GearIcon = ({ 
-  size = 20, 
-  color = Colors.accent, 
-  style, 
-  onPress 
-}: { size?: number; color?: string; style?: any; onPress?: () => void }) => {
-  const content = <Text style={[styles.gearIcon, { fontSize: size, color }, style]}>⚙</Text>;
-  return onPress ? (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.7}>{content}</TouchableOpacity>
-  ) : content;
+  const width = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0%', '100%'],
+  });
+
+  return (
+    <View style={[styles.progressTrack, { height }, style]}>
+      <Animated.View
+        style={[styles.progressFill, { width, backgroundColor: color ?? Colors.accent }]}
+      />
+    </View>
+  );
 };
 
-export const VehicleBadge = ({ initials, style }: { initials: string; style?: any }) => (
-  <View style={[styles.vehBadge, style]}>
-    <Text style={styles.vehBadgeText}>{initials}</Text>
+/** Engranaje girando — indicador de carga con personality. */
+export const GearSpinner = ({ size = 28, color = Colors.accent }: { size?: number; color?: string }) => {
+  const spin = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.timing(spin, {
+        toValue: 1,
+        duration: 1600,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [spin]);
+
+  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+
+  return (
+    <Animated.Text
+      style={{ fontSize: size, color, transform: [{ rotate }] }}
+      accessibilityLabel="Cargando"
+    >
+      ⚙
+    </Animated.Text>
+  );
+};
+
+/** Tarjeta de métrica (kilometraje, pendientes, etc.). */
+export const StatTile = ({
+  label,
+  value,
+  unit,
+  color = Colors.text,
+  icon,
+  style,
+}: {
+  label: string;
+  value: string;
+  unit?: string;
+  color?: string;
+  icon?: string;
+  style?: any;
+}) => (
+  <View style={[styles.statTile, style]}>
+    {icon && <Text style={styles.statIcon}>{icon}</Text>}
+    <Text style={[Typography.captionBold, { color: Colors.textMuted, letterSpacing: 0.8 }]}>
+      {label.toUpperCase()}
+    </Text>
+    <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+      <Text style={[Typography.metricSmall, { color }]}>{value}</Text>
+      {unit && <Text style={[Typography.captionBold, { color: Colors.textMuted, marginLeft: 3 }]}>{unit}</Text>}
+    </View>
   </View>
 );
 
-export const TopBar = ({ title, action }: { title: string; action?: React.ReactNode }) => (
+/** Estado vacío con icono. */
+export const EmptyState = ({
+  title,
+  message,
+  icon = '⚙',
+  action,
+}: {
+  title: string;
+  message?: string;
+  icon?: string;
+  action?: React.ReactNode;
+}) => (
+  <Card style={styles.emptyState}>
+    <Text style={styles.emptyIcon}>{icon}</Text>
+    <Text style={[Typography.h3, styles.emptyTitle]}>{title}</Text>
+    {message && <Text style={[Typography.body, styles.emptyMessage]}>{message}</Text>}
+    {action && <View style={{ marginTop: Spacing.lg, width: '100%' }}>{action}</View>}
+  </Card>
+);
+
+// ============================================================================
+// ICONOS / BADGES
+// ============================================================================
+
+export const GearIcon = ({
+  size = 20,
+  color = Colors.accent,
+  style,
+  onPress,
+}: {
+  size?: number;
+  color?: string;
+  style?: any;
+  onPress?: () => void;
+}) => {
+  const content = <Text style={[styles.gearIcon, { fontSize: size, color }, style]}>⚙</Text>;
+  return onPress ? (
+    <TouchableOpacity onPress={onPress} activeOpacity={0.7} hitSlop={8}>
+      {content}
+    </TouchableOpacity>
+  ) : (
+    content
+  );
+};
+
+export const VehicleBadge = ({ initials, style, size = 44 }: { initials: string; style?: any; size?: number }) => (
+  <View style={[styles.vehBadge, { width: size, height: size, borderRadius: size / 2 }, style]}>
+    <Text style={[styles.vehBadgeText, { fontSize: size * 0.36 }]}>{initials}</Text>
+  </View>
+);
+
+/** Indicador de conexión a internet. */
+export const ConnectionBadge = ({
+  online,
+  label,
+  style,
+}: {
+  online: boolean;
+  label: string;
+  style?: any;
+}) => (
+  <View style={[styles.connBadge, online ? styles.connOnline : styles.connOffline, style]}>
+    <View style={[styles.connDot, { backgroundColor: online ? Colors.ok : Colors.danger }]} />
+    <Text style={[Typography.captionBold, { color: online ? Colors.ok : Colors.danger }]}>
+      {online ? label : 'Sin internet'}
+    </Text>
+  </View>
+);
+
+export const TopBar = ({
+  title,
+  subtitle,
+  action,
+}: {
+  title: string;
+  subtitle?: string;
+  action?: React.ReactNode;
+}) => (
   <View style={styles.topBar}>
-    <Text style={styles.topBarTitle}>{title}</Text>
+    <View style={{ flex: 1 }}>
+      <Text style={styles.topBarTitle}>{title}</Text>
+      {subtitle && <Text style={styles.topBarSubtitle}>{subtitle}</Text>}
+    </View>
     {action}
   </View>
 );
@@ -230,54 +611,214 @@ export const BottomNavItem = ({
   onPress: () => void;
 }) => (
   <TouchableOpacity style={styles.navItem} onPress={onPress} activeOpacity={0.8}>
-    <Text style={[styles.navIcon, active && styles.navIconActive, { color: active ? Colors.accent : Colors.textMuted }]}>{icon}</Text>
-    <Text style={[Typography.caption, active && styles.navLabelActive, { color: active ? Colors.accent : Colors.textMuted }]}>{label}</Text>
+    <Text style={[styles.navIcon, { color: active ? Colors.accent : Colors.textMuted }]}>{icon}</Text>
+    <Text style={[Typography.captionBold, { color: active ? Colors.accent : Colors.textMuted }]}>{label}</Text>
     {active && <View style={styles.navDot} />}
   </TouchableOpacity>
 );
 
-export const Row = ({ children, style, ...props }: { children: React.ReactNode; style?: any; [key: string]: any }) => (
-  <View style={[styles.row, style]} {...props}>{children}</View>
-);
+// Re-export de primitivas
+export { View, TouchableOpacity, ScrollView, StyleSheet, Platform, ActivityIndicator, Animated };
 
-export const Col = ({ children, style, flex = 1, ...props }: { children: React.ReactNode; style?: any; flex?: number; [key: string]: any }) => (
-  <View style={[styles.col, { flex }, style]} {...props}>{children}</View>
-);
-
-// Re-export React Native primitives for convenience
-export { View, TouchableOpacity, ScrollView, StyleSheet, Platform, ActivityIndicator } from 'react-native';
+// ============================================================================
+// ESTILOS
+// ============================================================================
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.bg },
-  screen: { flex: 1, paddingHorizontal: Spacing.lg, paddingBottom: 100 },
+  screen: { flexGrow: 1, paddingHorizontal: Spacing.lg, paddingBottom: 110 },
+
   section: { marginBottom: Spacing.xl },
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.md },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: Spacing.md,
+    gap: Spacing.sm,
+  },
   sectionTitle: { ...Typography.h3, color: Colors.text },
-  card: { backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.line, borderRadius: Radii.md, padding: Spacing.lg, ...Shadows.card },
-  cardBase: { backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.line, borderRadius: Radii.md },
-  btnPrimary: { backgroundColor: Colors.accent, borderRadius: Radii.sm, paddingVertical: Spacing.md, alignItems: 'center', minHeight: 48 },
-  btnSecondary: { backgroundColor: 'transparent', borderWidth: 1, borderColor: Colors.accent, borderRadius: Radii.sm, paddingVertical: Spacing.md, alignItems: 'center', minHeight: 48 },
-  btnGhost: { paddingVertical: Spacing.sm },
-  btnDisabled: { opacity: 0.5 },
-  inputGroup: { marginBottom: Spacing.md },
-  inputLabel: { ...Typography.caption, color: Colors.textMuted, marginBottom: Spacing.xs },
-  input: { backgroundColor: Colors.surface2, borderWidth: 1, borderColor: Colors.line, borderRadius: Radii.sm, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, fontSize: 16 },
-  inputError: { borderColor: Colors.danger },
-  inputErrorText: { ...Typography.caption, color: Colors.danger, marginTop: Spacing.xs },
-  pill: { borderWidth: 1, borderRadius: Radii.round, paddingHorizontal: Spacing.sm, paddingVertical: 2 },
-  progressTrack: { height: 4, backgroundColor: Colors.line, borderRadius: 2, overflow: 'hidden' },
-  progressFill: { height: '100%' },
+
+  card: {
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    borderRadius: Radii.md,
+    padding: Spacing.lg,
+    ...Shadows.card,
+  },
+
   divider: { height: 1, backgroundColor: Colors.line, marginVertical: Spacing.md },
-  gearIcon: { fontFamily: Platform.OS === 'ios' ? 'System' : 'sans-serif' },
-  vehBadge: { width: 40, height: 40, borderRadius: Radii.round, backgroundColor: Colors.accent, alignItems: 'center', justifyContent: 'center' },
-  vehBadgeText: { ...Typography.h3, color: Colors.accentText, fontWeight: '700' },
-  topBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.line },
-  topBarTitle: { ...Typography.h3, color: Colors.text },
-  navItem: { flex: 1, alignItems: 'center', paddingVertical: Spacing.xs },
-  navIcon: { fontSize: 20, marginBottom: 2 },
-  navIconActive: {},
-  navLabelActive: { fontWeight: '700' },
-  navDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.accent, marginTop: 2 },
+
   row: { flexDirection: 'row', alignItems: 'center' },
   col: { flexDirection: 'column' },
+
+  btnPrimary: {
+    backgroundColor: Colors.accent,
+    borderRadius: Radii.sm,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 50,
+    ...Shadows.glow,
+  },
+  btnSecondary: {
+    backgroundColor: 'transparent',
+    borderWidth: 1.5,
+    borderColor: Colors.accent,
+    borderRadius: Radii.sm,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 50,
+  },
+  btnDanger: {
+    backgroundColor: Colors.dangerSoft,
+    borderWidth: 1,
+    borderColor: Colors.danger,
+    borderRadius: Radii.sm,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 46,
+  },
+  btnGhost: { paddingVertical: Spacing.sm, paddingHorizontal: Spacing.xs },
+  btnDisabled: { opacity: 0.45 },
+
+  inputGroup: { marginBottom: Spacing.md },
+  inputLabel: {
+    ...Typography.captionBold,
+    color: Colors.textMuted,
+    marginBottom: Spacing.xs,
+    textTransform: 'uppercase',
+    letterSpacing: 0.9,
+  },
+  input: {
+    backgroundColor: Colors.surface2,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    borderRadius: Radii.sm,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.md,
+    fontFamily: Typography.body.fontFamily,
+    fontSize: 16,
+    fontWeight: '600',
+    color: Colors.text,
+    minHeight: 50,
+  },
+  inputDisabled: { backgroundColor: Colors.surface3, borderColor: Colors.lineStrong, opacity: 0.85 },
+  inputError: { borderColor: Colors.danger, borderWidth: 1.5 },
+  inputErrorText: { ...Typography.captionBold, color: Colors.danger, marginTop: Spacing.xs },
+  inputHint: { ...Typography.caption, color: Colors.textDim, marginTop: Spacing.xs },
+
+  chip: {
+    backgroundColor: Colors.surface2,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    borderRadius: Radii.round,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+  },
+  chipActive: { backgroundColor: Colors.accent, borderColor: Colors.accent },
+  chipText: { ...Typography.captionBold, color: Colors.textMuted },
+  chipTextActive: { color: Colors.accentText },
+
+  dateRow: { flexDirection: 'row', gap: Spacing.sm },
+  stepper: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: Colors.surface2,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    borderRadius: Radii.sm,
+    paddingHorizontal: Spacing.xs,
+    minHeight: 50,
+  },
+  stepBtn: {
+    width: 30,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: Radii.sm,
+    backgroundColor: Colors.surface3,
+  },
+  stepBtnText: { fontSize: 18, fontWeight: '800', color: Colors.accent, lineHeight: 22 },
+  stepValue: { ...Typography.h4, color: Colors.text, fontVariant: ['tabular-nums'] },
+  todayBtn: { alignSelf: 'flex-start', marginTop: Spacing.xs },
+  todayText: { ...Typography.captionBold, color: Colors.accent },
+
+  pill: {
+    borderWidth: 1,
+    borderRadius: Radii.round,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 3,
+    alignSelf: 'flex-start',
+  },
+
+  progressTrack: { backgroundColor: Colors.line, borderRadius: 4, overflow: 'hidden', width: '100%' },
+  progressFill: { height: '100%', borderRadius: 4 },
+
+  statTile: {
+    flex: 1,
+    backgroundColor: Colors.surface2,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    borderRadius: Radii.md,
+    padding: Spacing.md,
+    gap: 2,
+  },
+  statIcon: { fontSize: 16, marginBottom: 2 },
+
+  emptyState: { alignItems: 'center', padding: 40 },
+  emptyIcon: { fontSize: 44, color: Colors.textDim },
+  emptyTitle: { color: Colors.text, marginTop: Spacing.md, textAlign: 'center' },
+  emptyMessage: { color: Colors.textMuted, marginTop: Spacing.xs, textAlign: 'center', lineHeight: 21 },
+
+  gearIcon: { fontFamily: Platform.OS === 'ios' ? 'System' : 'sans-serif' },
+
+  vehBadge: {
+    backgroundColor: Colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  vehBadgeText: {
+    fontFamily: Typography.h3.fontFamily,
+    color: Colors.accentText,
+    fontWeight: '800',
+  },
+
+  connBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: Radii.round,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    alignSelf: 'flex-start',
+  },
+  connOnline: { backgroundColor: Colors.okSoft, borderColor: Colors.ok },
+  connOffline: { backgroundColor: Colors.dangerSoft, borderColor: Colors.danger },
+  connDot: { width: 7, height: 7, borderRadius: 4 },
+
+  topBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.line,
+    backgroundColor: Colors.bg,
+  },
+  topBarTitle: { ...Typography.h2, color: Colors.text },
+  topBarSubtitle: { ...Typography.caption, color: Colors.textMuted, marginTop: 1 },
+
+  navItem: { flex: 1, alignItems: 'center', paddingVertical: Spacing.xs },
+  navIcon: { fontSize: 20, marginBottom: 2 },
+  navDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.accent, marginTop: 2 },
 });

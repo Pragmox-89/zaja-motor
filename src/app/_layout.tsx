@@ -1,27 +1,37 @@
-/** Root layout — Expo Router */
+/** Root layout — fuentes, notificaciones y navegación */
 
+import React from 'react';
 import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { AppProvider } from '../context/AppContext';
 import { SafeArea } from '../components/UI';
+import { FontGate } from '../theme/fonts';
+import { useNotificationNavigation } from '../hooks/useNotificationNavigation';
 import { Colors } from '../theme/colors';
-import React from 'react';
 
 export default function RootLayout() {
+  useNotificationNavigation();
+
   return (
     <AppProvider>
-      <SafeArea style={{ flex: 1, backgroundColor: Colors.bg }}>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-          }}
-        >
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="vehiculo" />
-          <Stack.Screen name="mantenimiento" />
-          <Stack.Screen name="repuesto" />
-          <Stack.Screen name="ajustes" />
-        </Stack>
-      </SafeArea>
+      <FontGate>
+        <SafeArea style={{ flex: 1, backgroundColor: Colors.bg }}>
+          <StatusBar style="light" />
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: Colors.bg },
+              animation: 'fade',
+            }}
+          >
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="vehiculo" />
+            <Stack.Screen name="tarea" />
+            <Stack.Screen name="repuesto" />
+            <Stack.Screen name="ajustes" />
+          </Stack>
+        </SafeArea>
+      </FontGate>
     </AppProvider>
   );
 }

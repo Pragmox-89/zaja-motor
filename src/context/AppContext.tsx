@@ -1,4 +1,13 @@
-import React, { createContext, useContext, useReducer, useEffect, ReactNode } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useReducer,
+  useEffect,
+  useCallback,
+  useRef,
+  useMemo,
+  ReactNode,
+} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Vehicle,
@@ -6,9 +15,12 @@ import {
   SparePart,
   AppSettings,
   DEFAULT_SETTINGS,
-  MaintenanceRule,
   MaintenanceLookupResult,
 } from '../types';
+import { useConnectivity, ConnectivityState } from '../services/connectivity';
+import { rescheduleNotifications } from '../services/notifications';
+import { startKmTracking, stopKmTracking, requestLocationPermissions } from '../services/locationTracking';
+import { lookupForVehicle, buildTasksFromRules, MaintenanceTaskLike } from '../services/maintenanceLookup';
 
 const STORAGE_KEYS = {
   vehicles: 'zaja:vehicles:v1',
@@ -16,38 +28,46 @@ const STORAGE_KEYS = {
   parts: 'zaja:parts:v1',
   settings: 'zaja:settings:v1',
   lookupCache: 'zaja:lookup:v1',
+  selectedVehicle: 'zaja:selectedVehicle:v1',
 } as const;
 
-type State = {
+const MONTH_MS = 30 * 24 * 60 * 60 * 1000;
+
+export type State = {
   vehicles: Vehicle[];
   tasks: MaintenanceTask[];
   parts: SparePart[];
   settings: AppSettings;
   lookupCache: MaintenanceLookupResult[];
+  selectedVehicleId: string | null;
   hydrated: boolean;
+  /** true mientras se buscan intervalos online */
+  syncing: boolean;
+  /** mensajes cortos para mostrar en la UI */
+  lastSyncMessage: string | null;
 };
 
-type Action =
+export type Action =
   | { type: 'HYDRATE'; payload: Partial<State> }
-  // Vehicles
   | { type: 'ADD_VEHICLE'; payload: Vehicle }
   | { type: 'UPDATE_VEHICLE'; payload: Vehicle }
   | { type: 'DELETE_VEHICLE'; payload: string }
+  | { type: 'SET_VEHICLES'; payload: Vehicle[] }
   | { type: 'SET_CURRENT_KM'; payload: { vehicleId: string; km: number } }
-  // Tasks
   | { type: 'SET_TASKS'; payload: MaintenanceTask[] }
   | { type: 'UPSERT_TASK'; payload: MaintenanceTask }
   | { type: 'DELETE_TASK'; payload: string }
   | { type: 'MARK_TASK_DONE'; payload: { taskId: string; km: number; date: number } }
-  // Parts
   | { type: 'SET_PARTS'; payload: SparePart[] }
   | { type: 'UPSERT_PART'; payload: SparePart }
   | { type: 'DELETE_PART'; payload: string }
-  // Settings
   | { type: 'SET_SETTINGS'; payload: Partial<AppSettings> }
-  // Lookup cache
   | { type: 'SET_LOOKUP_CACHE'; payload: MaintenanceLookupResult[] }
-  | { type: 'ADD_LOOKUP_RESULT'; payload: MaintenanceLookupResult };
+  | { type: 'ADD_LOOKUP_RESULT'; payload: MaintenanceLookupResult }
+  | { type: 'SET_SELECTED_VEHICLE'; payload: string | null }
+  | { type: 'RECOMPUTE'; payload: { tasks: MaintenanceTask[]; parts: SparePart[] } }
+  | { type: 'SET_SYNCING'; payload: boolean }
+  | { type: 'SET_SYNC_MESSAGE'; payload: string | null };
 
 const initialState: State = {
   vehicles: [],
@@ -55,57 +75,120 @@ const initialState: State = {
   parts: [],
   settings: DEFAULT_SETTINGS,
   lookupCache: [],
+  selectedVehicleId: null,
   hydrated: false,
+  syncing: false,
+  lastSyncMessage: null,
 };
 
+// ============================================================================
+// HELPERS DE ESTADO
+// ============================================================================
+
+export function computeTaskStatus(
+  task: { lastKm: number; intervalKm: number; lastDate: number; intervalMonths: number },
+  currentKm: number,
+  notifySoonKm: number,
+  notifySoonDays: number
+): 'ok' | 'soon' | 'overdue' {
+  const now = Date.now();
+  const nextKm = task.lastKm + task.intervalKm;
+  const nextDate = task.lastDate + task.intervalMonths * MONTH_MS;
+  const kmLeft = nextKm - currentKm;
+  const daysLeft = Math.ceil((nextDate - now) / (24 * 60 * 60 * 1000));
+  if (kmLeft <= 0 || daysLeft <= 0) return 'overdue';
+  if (kmLeft <= notifySoonKm || daysLeft <= notifySoonDays) return 'soon';
+  return 'ok';
+}
+
+export function computePartStatus(
+  part: { installKm: number; intervalKm: number; installDate: number; intervalMonths: number },
+  currentKm: number,
+  notifySoonKm: number,
+  notifySoonDays: number
+): 'ok' | 'soon' | 'overdue' {
+  const now = Date.now();
+  const nextKm = part.installKm + part.intervalKm;
+  const nextDate = part.installDate + part.intervalMonths * MONTH_MS;
+  const kmLeft = nextKm - currentKm;
+  const daysLeft = Math.ceil((nextDate - now) / (24 * 60 * 60 * 1000));
+  if (kmLeft <= 0 || daysLeft <= 0) return 'overdue';
+  if (kmLeft <= notifySoonKm || daysLeft <= notifySoonDays) return 'soon';
+  return 'ok';
+}
+
+// ============================================================================
+// REDUCER
+// ============================================================================
+
 function reducer(state: State, action: Action): State {
-  let nextState = state;
   switch (action.type) {
     case 'HYDRATE':
-      nextState = { ...state, ...action.payload, hydrated: true };
-      break;
-    case 'ADD_VEHICLE':
-      nextState = { ...state, vehicles: [...state.vehicles, action.payload] };
-      break;
+      return { ...state, ...action.payload, hydrated: true };
+
+    case 'ADD_VEHICLE': {
+      const vehicles = [...state.vehicles, action.payload];
+      return {
+        ...state,
+        vehicles,
+        selectedVehicleId: state.selectedVehicleId ?? action.payload.id,
+      };
+    }
+
     case 'UPDATE_VEHICLE':
-      nextState = {
+      return {
         ...state,
         vehicles: state.vehicles.map(v => (v.id === action.payload.id ? action.payload : v)),
       };
-      break;
-    case 'DELETE_VEHICLE':
-      nextState = {
+
+    case 'SET_VEHICLES':
+      return {
         ...state,
-        vehicles: state.vehicles.filter(v => v.id !== action.payload),
+        vehicles: action.payload,
+        selectedVehicleId: action.payload[0]?.id ?? null,
+      };
+
+    case 'DELETE_VEHICLE': {
+      const vehicles = state.vehicles.filter(v => v.id !== action.payload);
+      return {
+        ...state,
+        vehicles,
         tasks: state.tasks.filter(t => t.vehicleId !== action.payload),
         parts: state.parts.filter(p => p.vehicleId !== action.payload),
+        selectedVehicleId:
+          state.selectedVehicleId === action.payload
+            ? vehicles[0]?.id ?? null
+            : state.selectedVehicleId,
       };
-      break;
+    }
+
     case 'SET_CURRENT_KM':
-      nextState = {
+      return {
         ...state,
         vehicles: state.vehicles.map(v =>
-          v.id === action.payload.vehicleId ? { ...v, currentKm: action.payload.km, updatedAt: Date.now() } : v
+          v.id === action.payload.vehicleId
+            ? { ...v, currentKm: Math.round(action.payload.km), updatedAt: Date.now() }
+            : v
         ),
       };
-      break;
+
     case 'SET_TASKS':
-      nextState = { ...state, tasks: action.payload };
-      break;
+      return { ...state, tasks: action.payload };
+
     case 'UPSERT_TASK':
-      nextState = {
+      return {
         ...state,
         tasks: state.tasks.some(t => t.id === action.payload.id)
           ? state.tasks.map(t => (t.id === action.payload.id ? action.payload : t))
           : [...state.tasks, action.payload],
       };
-      break;
+
     case 'DELETE_TASK':
-      nextState = { ...state, tasks: state.tasks.filter(t => t.id !== action.payload) };
-      break;
+      return { ...state, tasks: state.tasks.filter(t => t.id !== action.payload) };
+
     case 'MARK_TASK_DONE': {
       const { taskId, km, date } = action.payload;
-      nextState = {
+      return {
         ...state,
         tasks: state.tasks.map(t =>
           t.id === taskId
@@ -114,49 +197,64 @@ function reducer(state: State, action: Action): State {
                 lastKm: km,
                 lastDate: date,
                 nextKm: km + t.intervalKm,
-                nextDate: date + t.intervalMonths * 30 * 24 * 60 * 60 * 1000,
+                nextDate: date + t.intervalMonths * MONTH_MS,
                 status: 'ok',
                 updatedAt: Date.now(),
               }
             : t
         ),
       };
-      break;
     }
+
     case 'SET_PARTS':
-      nextState = { ...state, parts: action.payload };
-      break;
+      return { ...state, parts: action.payload };
+
     case 'UPSERT_PART':
-      nextState = {
+      return {
         ...state,
         parts: state.parts.some(p => p.id === action.payload.id)
           ? state.parts.map(p => (p.id === action.payload.id ? action.payload : p))
           : [...state.parts, action.payload],
       };
-      break;
+
     case 'DELETE_PART':
-      nextState = { ...state, parts: state.parts.filter(p => p.id !== action.payload) };
-      break;
+      return { ...state, parts: state.parts.filter(p => p.id !== action.payload) };
+
     case 'SET_SETTINGS':
-      nextState = { ...state, settings: { ...state.settings, ...action.payload } };
-      break;
+      return { ...state, settings: { ...state.settings, ...action.payload } };
+
     case 'SET_LOOKUP_CACHE':
-      nextState = { ...state, lookupCache: action.payload };
-      break;
+      return { ...state, lookupCache: action.payload };
+
     case 'ADD_LOOKUP_RESULT':
-      nextState = {
+      return {
         ...state,
         lookupCache: [
           ...state.lookupCache.filter(r => r.vehicleKey !== action.payload.vehicleKey),
           action.payload,
         ],
       };
-      break;
+
+    case 'SET_SELECTED_VEHICLE':
+      return { ...state, selectedVehicleId: action.payload };
+
+    case 'RECOMPUTE':
+      return { ...state, tasks: action.payload.tasks, parts: action.payload.parts };
+
+    case 'SET_SYNCING':
+      return { ...state, syncing: action.payload };
+
+    case 'SET_SYNC_MESSAGE':
+      return { ...state, lastSyncMessage: action.payload };
+
+    default:
+      return state;
   }
-  // Persist async (fire-and-forget)
-  persist(nextState);
-  return nextState;
 }
+
+// ============================================================================
+// PERSISTENCIA
+// ============================================================================
 
 async function persist(state: State) {
   try {
@@ -166,36 +264,66 @@ async function persist(state: State) {
       AsyncStorage.setItem(STORAGE_KEYS.parts, JSON.stringify(state.parts)),
       AsyncStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(state.settings)),
       AsyncStorage.setItem(STORAGE_KEYS.lookupCache, JSON.stringify(state.lookupCache)),
+      AsyncStorage.setItem(STORAGE_KEYS.selectedVehicle, JSON.stringify(state.selectedVehicleId)),
     ]);
   } catch {}
 }
 
-const AppContext = createContext<{ state: State; dispatch: React.Dispatch<Action> } | null>(null);
+// ============================================================================
+// CONTEXT
+// ============================================================================
+
+interface AppContextValue {
+  state: State;
+  dispatch: React.Dispatch<Action>;
+  connectivity: ConnectivityState;
+  selectedVehicle: Vehicle | null;
+  /** Refresca los intervalos online del vehículo seleccionado. */
+  refreshOnline: (vehicleId?: string, force?: boolean) => Promise<MaintenanceLookupResult | null>;
+  /** Genera el plan de mantenimiento (online primero) para un vehículo. */
+  generatePlan: (vehicleId?: string) => Promise<{ added: number; source: string; online: boolean }>;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, initialState);
+  const connectivity = useConnectivity();
+  const netRef = useRef(connectivity);
+  netRef.current = connectivity;
 
-  // Hydrate on mount
+  const persistTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastNotifSignature = useRef<string>('');
+  const lookupInFlight = useRef<Set<string>>(new Set());
+
+  // ─── Hidratación ────────────────────────────────────────────────────────
   useEffect(() => {
     let alive = true;
     const load = async () => {
       try {
-        const [vehicles, tasks, parts, settings, lookup] = await Promise.all([
+        const [vehicles, tasks, parts, settings, lookup, selected] = await Promise.all([
           AsyncStorage.getItem(STORAGE_KEYS.vehicles),
           AsyncStorage.getItem(STORAGE_KEYS.tasks),
           AsyncStorage.getItem(STORAGE_KEYS.parts),
           AsyncStorage.getItem(STORAGE_KEYS.settings),
           AsyncStorage.getItem(STORAGE_KEYS.lookupCache),
+          AsyncStorage.getItem(STORAGE_KEYS.selectedVehicle),
         ]);
         if (!alive) return;
+        const parsedVehicles: Vehicle[] = vehicles ? JSON.parse(vehicles) : [];
+        const selectedId: string | null = selected ? JSON.parse(selected) : null;
         dispatch({
           type: 'HYDRATE',
           payload: {
-            vehicles: vehicles ? JSON.parse(vehicles) : [],
+            vehicles: parsedVehicles.map((v: any) => ({ usage: 'normal', ...v })),
             tasks: tasks ? JSON.parse(tasks) : [],
             parts: parts ? JSON.parse(parts) : [],
             settings: settings ? { ...DEFAULT_SETTINGS, ...JSON.parse(settings) } : DEFAULT_SETTINGS,
             lookupCache: lookup ? JSON.parse(lookup) : [],
+            selectedVehicleId:
+              selectedId && parsedVehicles.some(v => v.id === selectedId)
+                ? selectedId
+                : parsedVehicles[0]?.id ?? null,
           },
         });
       } catch {
@@ -203,14 +331,238 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
     };
     load();
-    return () => { alive = false; };
+    return () => {
+      alive = false;
+    };
   }, []);
 
-  return (
-    <AppContext.Provider value={{ state, dispatch }}>
-      {children}
-    </AppContext.Provider>
+  // ─── Persistencia (debounced) ───────────────────────────────────────────
+  useEffect(() => {
+    if (!state.hydrated) return;
+    if (persistTimer.current) clearTimeout(persistTimer.current);
+    persistTimer.current = setTimeout(() => persist(state), 250);
+    return () => {
+      if (persistTimer.current) clearTimeout(persistTimer.current);
+    };
+  }, [
+    state.hydrated,
+    state.vehicles,
+    state.tasks,
+    state.parts,
+    state.settings,
+    state.lookupCache,
+    state.selectedVehicleId,
+  ]);
+
+  // ─── Recálculo automático de estados ────────────────────────────────────
+  useEffect(() => {
+    if (!state.hydrated) return;
+    const { notifySoonKm, notifySoonDays } = state.settings;
+
+    let changed = false;
+    const tasks = state.tasks.map(t => {
+      const vehicle = state.vehicles.find(v => v.id === t.vehicleId);
+      const currentKm = vehicle?.currentKm ?? t.lastKm;
+      const nextKm = t.lastKm + t.intervalKm;
+      const nextDate = t.lastDate + t.intervalMonths * MONTH_MS;
+      const status = computeTaskStatus(t, currentKm, notifySoonKm, notifySoonDays);
+      if (status !== t.status || nextKm !== t.nextKm || nextDate !== t.nextDate) {
+        changed = true;
+        return { ...t, nextKm, nextDate, status, updatedAt: Date.now() };
+      }
+      return t;
+    });
+
+    const parts = state.parts.map(p => {
+      const vehicle = state.vehicles.find(v => v.id === p.vehicleId);
+      const currentKm = vehicle?.currentKm ?? p.installKm;
+      const nextKm = p.installKm + p.intervalKm;
+      const nextDate = p.installDate + p.intervalMonths * MONTH_MS;
+      const status = computePartStatus(p, currentKm, notifySoonKm, notifySoonDays);
+      if (status !== p.status || nextKm !== p.nextKm || nextDate !== p.nextDate) {
+        changed = true;
+        return { ...p, nextKm, nextDate, status, updatedAt: Date.now() };
+      }
+      return p;
+    });
+
+    if (changed) dispatch({ type: 'RECOMPUTE', payload: { tasks, parts } });
+  }, [
+    state.hydrated,
+    state.tasks,
+    state.parts,
+    state.vehicles,
+    state.settings.notifySoonKm,
+    state.settings.notifySoonDays,
+  ]);
+
+  // ─── Notificaciones automáticas ─────────────────────────────────────────
+  useEffect(() => {
+    if (!state.hydrated) return;
+    if (!state.settings.notificationsEnabled || !state.settings.autoNotifications) {
+      lastNotifSignature.current = '';
+      return;
+    }
+
+    const signature = JSON.stringify({
+      s: state.settings.notifySoonKm,
+      d: state.settings.notifySoonDays,
+      t: state.tasks.map(t => [t.id, t.status, t.nextKm, t.nextDate]),
+      p: state.parts.map(p => [p.id, p.status, p.nextKm, p.nextDate]),
+    });
+
+    if (signature === lastNotifSignature.current) return;
+    lastNotifSignature.current = signature;
+
+    const timer = setTimeout(async () => {
+      try {
+        await rescheduleNotifications({
+          tasks: state.tasks,
+          parts: state.parts,
+          vehicles: state.vehicles,
+          settings: state.settings,
+          currentKm: state.vehicles.find(v => v.id === state.selectedVehicleId)?.currentKm ?? 0,
+        });
+      } catch {}
+    }, 700);
+
+    return () => clearTimeout(timer);
+  }, [
+    state.hydrated,
+    state.tasks,
+    state.parts,
+    state.vehicles,
+    state.settings,
+    state.selectedVehicleId,
+  ]);
+
+  // ─── Tracking GPS automático (nivel app) ────────────────────────────────
+  const selectedVehicle = useMemo(
+    () => state.vehicles.find(v => v.id === state.selectedVehicleId) ?? null,
+    [state.vehicles, state.selectedVehicleId]
   );
+
+  useEffect(() => {
+    if (!state.hydrated) return;
+    if (!state.settings.useGpsTracking || !selectedVehicle) {
+      stopKmTracking();
+      return;
+    }
+
+    let cancelled = false;
+    const start = async () => {
+      const granted = await requestLocationPermissions();
+      if (cancelled || !granted) return;
+      await startKmTracking(selectedVehicle.id, selectedVehicle.currentKm, km => {
+        dispatch({ type: 'SET_CURRENT_KM', payload: { vehicleId: selectedVehicle.id, km } });
+      });
+    };
+    start();
+
+    return () => {
+      cancelled = true;
+      stopKmTracking();
+    };
+  }, [
+    state.hydrated,
+    state.settings.useGpsTracking,
+    selectedVehicle?.id,
+  ]);
+
+  // ─── Búsqueda online automática ─────────────────────────────────────────
+  const refreshOnline = useCallback(
+    async (vehicleId?: string, force = false): Promise<MaintenanceLookupResult | null> => {
+      const id = vehicleId ?? state.selectedVehicleId;
+      if (!id) return null;
+      const vehicle = state.vehicles.find(v => v.id === id);
+      if (!vehicle) return null;
+      if (!force && !netRef.current.isInternetReachable) return null;
+      if (lookupInFlight.current.has(id)) return null;
+
+      lookupInFlight.current.add(id);
+      dispatch({ type: 'SET_SYNCING', payload: true });
+      try {
+        const result = await lookupForVehicle(vehicle);
+        dispatch({ type: 'ADD_LOOKUP_RESULT', payload: result });
+        dispatch({
+          type: 'SET_SYNC_MESSAGE',
+          payload: result.online ? 'Datos actualizados desde internet' : 'Usando catálogo local (sin internet)',
+        });
+        return result;
+      } catch {
+        dispatch({ type: 'SET_SYNC_MESSAGE', payload: 'No se pudo actualizar desde internet' });
+        return null;
+      } finally {
+        lookupInFlight.current.delete(id);
+        dispatch({ type: 'SET_SYNCING', payload: false });
+      }
+    },
+    [state.vehicles, state.selectedVehicleId]
+  );
+
+  // Refresca cuando vuelve la conexión
+  useEffect(() => {
+    if (!state.hydrated) return;
+    if (!connectivity.isInternetReachable) return;
+    if (!state.settings.autoLookup) return;
+    if (!selectedVehicle) return;
+    refreshOnline(selectedVehicle.id);
+  }, [connectivity.isInternetReachable, state.hydrated, state.settings.autoLookup, selectedVehicle?.id]);
+
+  // ─── Generación automática del plan ──────────────────────────────────────
+  const generatePlan = useCallback(
+    async (vehicleId?: string): Promise<{ added: number; source: string; online: boolean }> => {
+      const id = vehicleId ?? state.selectedVehicleId;
+      if (!id) return { added: 0, source: 'none', online: false };
+      const vehicle = state.vehicles.find(v => v.id === id);
+      if (!vehicle) return { added: 0, source: 'none', online: false };
+
+      dispatch({ type: 'SET_SYNCING', payload: true });
+      try {
+        const result = await lookupForVehicle(vehicle);
+        dispatch({ type: 'ADD_LOOKUP_RESULT', payload: result });
+
+        const existing = state.tasks.filter(t => t.vehicleId === vehicle.id);
+        const drafts: MaintenanceTaskLike[] = buildTasksFromRules(vehicle, result.rules, existing);
+
+        const now = Date.now();
+        for (const draft of drafts) {
+          dispatch({
+            type: 'UPSERT_TASK',
+            payload: {
+              ...draft,
+              id: `${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+              vehicleId: vehicle.id,
+              createdAt: now,
+              updatedAt: now,
+            } as MaintenanceTask,
+          });
+        }
+
+        dispatch({
+          type: 'SET_SYNC_MESSAGE',
+          payload: result.online
+            ? `Plan generado con datos online (${drafts.length} tareas)`
+            : `Plan generado con catálogo local (${drafts.length} tareas)`,
+        });
+
+        return { added: drafts.length, source: result.source, online: result.online };
+      } catch {
+        dispatch({ type: 'SET_SYNC_MESSAGE', payload: 'Error al generar el plan' });
+        return { added: 0, source: 'none', online: false };
+      } finally {
+        dispatch({ type: 'SET_SYNCING', payload: false });
+      }
+    },
+    [state.vehicles, state.tasks, state.selectedVehicleId]
+  );
+
+  const value = useMemo<AppContextValue>(
+    () => ({ state, dispatch, connectivity, selectedVehicle, refreshOnline, generatePlan }),
+    [state, connectivity, selectedVehicle, refreshOnline, generatePlan]
+  );
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
 
 export function useApp() {
@@ -219,32 +571,78 @@ export function useApp() {
   return ctx;
 }
 
-// Selectors helpers
+// ============================================================================
+// SELECTORS
+// ============================================================================
+
 export function useVehicles() {
   const { state } = useApp();
   return state.vehicles;
 }
+
 export function useVehicle(id: string) {
   const { state } = useApp();
   return state.vehicles.find(v => v.id === id);
 }
+
 export function useTasks(vehicleId?: string) {
   const { state } = useApp();
   return vehicleId ? state.tasks.filter(t => t.vehicleId === vehicleId) : state.tasks;
 }
+
 export function useParts(vehicleId?: string) {
   const { state } = useApp();
   return vehicleId ? state.parts.filter(p => p.vehicleId === vehicleId) : state.parts;
 }
+
 export function useSettings() {
   const { state } = useApp();
   return state.settings;
 }
+
 export function useLookupCache() {
   const { state } = useApp();
   return state.lookupCache;
 }
+
 export function useHydrated() {
   const { state } = useApp();
   return state.hydrated;
+}
+
+export function useConnectivityState() {
+  const { connectivity } = useApp();
+  return connectivity;
+}
+
+/**
+ * Índice de salud del vehículo: 0-100.
+ * Pondera vencimientos (peso alto), próximos (medio) y cumplimiento.
+ */
+export function useVehicleHealth(vehicleId?: string) {
+  const { state, selectedVehicle } = useApp();
+  const id = vehicleId ?? selectedVehicle?.id;
+
+  return useMemo(() => {
+    if (!id) return { score: 0, overdue: 0, soon: 0, ok: 0, total: 0, label: 'Sin vehículo' };
+
+    const tasks = state.tasks.filter(t => t.vehicleId === id);
+    const parts = state.parts.filter(p => p.vehicleId === id);
+    const all = [...tasks, ...parts];
+
+    const overdue = all.filter(x => x.status === 'overdue').length;
+    const soon = all.filter(x => x.status === 'soon').length;
+    const ok = all.filter(x => x.status === 'ok').length;
+    const total = all.length;
+
+    if (total === 0) return { score: 100, overdue: 0, soon: 0, ok: 0, total: 0, label: 'Sin plan' };
+
+    const penalty = overdue * 18 + soon * 6;
+    const score = Math.max(0, Math.min(100, Math.round(100 - penalty)));
+
+    const label =
+      score >= 90 ? 'Excelente' : score >= 70 ? 'Bueno' : score >= 45 ? 'Atención' : 'Crítico';
+
+    return { score, overdue, soon, ok, total, label };
+  }, [id, state.tasks, state.parts]);
 }

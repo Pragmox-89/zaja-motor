@@ -1,73 +1,168 @@
-/** Pantalla de Configuración */
+/** Pantalla de Configuración — automatizaciones, permisos y datos */
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Switch, View, Text } from 'react-native';
 import { useApp, useSettings } from '../context/AppContext';
-import { SafeArea, Screen, Section, Card, PrimaryButton, GhostButton, TopBar, Row, Col, Input } from '../components/UI';
+import {
+  SafeArea,
+  Screen,
+  Section,
+  Card,
+  PrimaryButton,
+  SecondaryButton,
+  GhostButton,
+  TopBar,
+  Row,
+  Col,
+  Divider,
+  Pill,
+  ConnectionBadge,
+} from '../components/UI';
 import { Colors, Spacing, Typography } from '../theme/colors';
-import { registerForPushNotifications } from '../services/notifications';
+import {
+  requestNotificationPermission,
+  sendTestNotification,
+  listScheduledNotifications,
+} from '../services/notifications';
 import { requestLocationPermissions } from '../services/locationTracking';
+import { clearApiCache } from '../services/apiClient';
 
 export default function SettingsScreen() {
-  const { state, dispatch } = useApp();
+  const { state, dispatch, connectivity } = useApp();
   const settings = useSettings();
+  const [scheduledCount, setScheduledCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    listScheduledNotifications().then(list => {
+      if (alive) setScheduledCount(list.length);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [state.tasks, state.parts, settings.notificationsEnabled]);
 
   const updateSetting = <K extends keyof typeof settings>(key: K, value: any) => {
     dispatch({ type: 'SET_SETTINGS', payload: { [key]: value } });
   };
 
-  const handleClearAll = () => {
-    Alert.alert('Restablecer app', '¿Eliminar TODOS los datos (vehículos, mantenimientos, repuestos, ajustes)?', [
+  const handleToggleNotifications = async (value: boolean) => {
+    if (value) {
+      const granted = await requestNotificationPermission();
+      if (!granted) {
+        Alert.alert(
+          'Permiso denegado',
+          'Activa las notificaciones en los ajustes del sistema para recibir recordatorios.'
+        );
+        return;
+      }
+    }
+    updateSetting('notificationsEnabled', value);
+  };
+
+  const handleTestNotification = async () => {
+    const granted = await requestNotificationPermission();
+    if (!granted) {
+      Alert.alert('Permiso denegado', 'Activa las notificaciones en los ajustes del sistema.');
+      return;
+    }
+    await sendTestNotification();
+    Alert.alert('Enviada', 'Revisa la bandeja de notificaciones del teléfono.');
+  };
+
+  const handleClearCache = () => {
+    Alert.alert('Limpiar caché online', 'Se eliminarán los datos descargados de internet. ¿Continuar?', [
       { text: 'Cancelar', style: 'cancel' },
-      { text: 'Eliminar todo', style: 'destructive', onPress: () => {
-        dispatch({ type: 'SET_TASKS', payload: [] });
-        dispatch({ type: 'SET_PARTS', payload: [] });
-        dispatch({ type: 'SET_SETTINGS', payload: { notificationsEnabled: true, notifySoonKm: 500, notifySoonDays: 30, useGpsTracking: true, theme: 'dark', unit: 'km' } });
-      }},
+      {
+        text: 'Limpiar',
+        style: 'destructive',
+        onPress: async () => {
+          await clearApiCache();
+          Alert.alert('Caché limpiada', 'La próxima consulta descargará los datos de nuevo.');
+        },
+      },
     ]);
+  };
+
+  const handleReset = () => {
+    Alert.alert(
+      'Restablecer app',
+      '¿Eliminar TODOS los datos (vehículos, mantenimientos, repuestos, ajustes)?',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar todo',
+          style: 'destructive',
+          onPress: () => {
+            dispatch({ type: 'SET_TASKS', payload: [] });
+            dispatch({ type: 'SET_PARTS', payload: [] });
+            dispatch({ type: 'SET_VEHICLES', payload: [] });
+            dispatch({
+              type: 'SET_SETTINGS',
+              payload: {
+                notificationsEnabled: true,
+                notifySoonKm: 500,
+                notifySoonDays: 30,
+                useGpsTracking: true,
+                autoLookup: true,
+                autoNotifications: true,
+                dataSaver: false,
+                theme: 'dark',
+                unit: 'km',
+              },
+            });
+          },
+        },
+      ]
+    );
   };
 
   return (
     <SafeArea>
-      <TopBar title="Ajustes" />
+      <TopBar
+        title="Ajustes"
+        action={<ConnectionBadge online={connectivity.isInternetReachable} label={connectivity.label} />}
+      />
       <Screen>
-        <Section title="Notificaciones">
+        {/* ─── Automatización ──────────────────────────────────────────── */}
+        <Section title="Automatización">
           <Card>
             <Row style={{ alignItems: 'center', justifyContent: 'space-between' }}>
-              <Col>
-                <Text style={{ ...Typography.body, color: Colors.text }}>Recordatorios de mantenimiento</Text>
-                <Text style={{ ...Typography.caption, color: Colors.textMuted }}>Activa/desactiva notificaciones locales</Text>
+              <Col style={{ flex: 1 }}>
+                <Text style={[Typography.bodyBold, { color: Colors.text }]}>Buscar intervalos online</Text>
+                <Text style={[Typography.caption, { color: Colors.textMuted, marginTop: 2 }]}>
+                  Consulta internet al abrir la app y cuando vuelve la señal
+                </Text>
               </Col>
               <Switch
-                value={settings.notificationsEnabled}
-                onValueChange={v => updateSetting('notificationsEnabled', v)}
+                value={settings.autoLookup}
+                onValueChange={v => updateSetting('autoLookup', v)}
                 thumbColor={Colors.accent}
                 trackColor={{ false: Colors.line, true: Colors.accent }}
               />
             </Row>
-          </Card>
-          {settings.notificationsEnabled && (
-            <Card style={{ marginTop: Spacing.md }}>
-              <Row style={{ gap: Spacing.md }}>
-                <Col>
-                  <Text style={{ ...Typography.caption, color: Colors.textMuted }}>Avisar km antes</Text>
-                  <Input value={settings.notifySoonKm.toString()} onChangeText={t => updateSetting('notifySoonKm', parseInt(t) || 500)} keyboardType="numeric" style={{ marginTop: Spacing.xs }} />
-                </Col>
-                <Col>
-                  <Text style={{ ...Typography.caption, color: Colors.textMuted }}>Avisar días antes</Text>
-                  <Input value={settings.notifySoonDays.toString()} onChangeText={t => updateSetting('notifySoonDays', parseInt(t) || 30)} keyboardType="numeric" style={{ marginTop: Spacing.xs }} />
-                </Col>
-              </Row>
-            </Card>
-          )}
-        </Section>
-
-        <Section title="Tracking GPS">
-          <Card>
+            <Divider />
             <Row style={{ alignItems: 'center', justifyContent: 'space-between' }}>
-              <Col>
-                <Text style={{ ...Typography.body, color: Colors.text }}>Kilometraje automático</Text>
-                <Text style={{ ...Typography.caption, color: Colors.textMuted }}>Usa GPS para estimar km recorridos</Text>
+              <Col style={{ flex: 1 }}>
+                <Text style={[Typography.bodyBold, { color: Colors.text }]}>Reprogramar recordatorios</Text>
+                <Text style={[Typography.caption, { color: Colors.textMuted, marginTop: 2 }]}>
+                  Recalcula y programa las notificaciones con cada cambio
+                </Text>
+              </Col>
+              <Switch
+                value={settings.autoNotifications}
+                onValueChange={v => updateSetting('autoNotifications', v)}
+                thumbColor={Colors.accent}
+                trackColor={{ false: Colors.line, true: Colors.accent }}
+              />
+            </Row>
+            <Divider />
+            <Row style={{ alignItems: 'center', justifyContent: 'space-between' }}>
+              <Col style={{ flex: 1 }}>
+                <Text style={[Typography.bodyBold, { color: Colors.text }]}>Kilometraje por GPS</Text>
+                <Text style={[Typography.caption, { color: Colors.textMuted, marginTop: 2 }]}>
+                  Suma los kilómetros recorridos con el GPS del teléfono
+                </Text>
               </Col>
               <Switch
                 value={settings.useGpsTracking}
@@ -75,7 +170,10 @@ export default function SettingsScreen() {
                   if (v) {
                     const granted = await requestLocationPermissions();
                     if (!granted) {
-                      Alert.alert('Permiso denegado', 'Activa el permiso de ubicación en ajustes del sistema');
+                      Alert.alert(
+                        'Permiso denegado',
+                        'Activa el permiso de ubicación en los ajustes del sistema'
+                      );
                       return;
                     }
                   }
@@ -88,50 +186,199 @@ export default function SettingsScreen() {
           </Card>
         </Section>
 
-        <Section title="Unidades">
+        {/* ─── Notificaciones ──────────────────────────────────────────── */}
+        <Section title="Notificaciones">
           <Card>
             <Row style={{ alignItems: 'center', justifyContent: 'space-between' }}>
-              <Col>
-                <Text style={{ ...Typography.body, color: Colors.text }}>Unidad de distancia</Text>
-                <Text style={{ ...Typography.caption, color: Colors.textMuted }}>Kilómetros (Perú)</Text>
+              <Col style={{ flex: 1 }}>
+                <Text style={[Typography.bodyBold, { color: Colors.text }]}>Recordatorios</Text>
+                <Text style={[Typography.caption, { color: Colors.textMuted, marginTop: 2 }]}>
+                  Avisos de mantenimiento y repuestos próximos
+                </Text>
               </Col>
-              <Text style={{ ...Typography.body, color: Colors.accent }}>km</Text>
+              <Switch
+                value={settings.notificationsEnabled}
+                onValueChange={handleToggleNotifications}
+                thumbColor={Colors.accent}
+                trackColor={{ false: Colors.line, true: Colors.accent }}
+              />
+            </Row>
+            {scheduledCount !== null && (
+              <>
+                <Divider />
+                <Row style={{ justifyContent: 'space-between' }}>
+                  <Text style={[Typography.captionBold, { color: Colors.textMuted }]}>
+                    PROGRAMADAS
+                  </Text>
+                  <Pill variant="accent">{scheduledCount}</Pill>
+                </Row>
+              </>
+            )}
+          </Card>
+
+          {settings.notificationsEnabled && (
+            <Card style={{ marginTop: Spacing.md }}>
+              <Row style={{ gap: Spacing.md }}>
+                <Col>
+                  <Text style={[Typography.captionBold, { color: Colors.textMuted }]}>AVISAR KM ANTES</Text>
+                  <TextInputNumber
+                    value={settings.notifySoonKm}
+                    onChange={v => updateSetting('notifySoonKm', v)}
+                    suffix="km"
+                  />
+                </Col>
+                <Col>
+                  <Text style={[Typography.captionBold, { color: Colors.textMuted }]}>AVISAR DÍAS ANTES</Text>
+                  <TextInputNumber
+                    value={settings.notifySoonDays}
+                    onChange={v => updateSetting('notifySoonDays', v)}
+                    suffix="días"
+                  />
+                </Col>
+              </Row>
+              <SecondaryButton
+                label="Enviar notificación de prueba"
+                icon="🔔"
+                onPress={handleTestNotification}
+                style={{ marginTop: Spacing.md }}
+              />
+            </Card>
+          )}
+        </Section>
+
+        {/* ─── Unidades ────────────────────────────────────────────────── */}
+        <Section title="Unidades">
+          <Card>
+            <Row style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={[Typography.bodyBold, { color: Colors.text }]}>Unidad de distancia</Text>
+              <Pill variant="accent">KILÓMETROS</Pill>
             </Row>
           </Card>
         </Section>
 
+        {/* ─── Permisos ────────────────────────────────────────────────── */}
         <Section title="Permisos">
           <Card style={{ marginBottom: Spacing.md }}>
-            <PrimaryButton label="Solicitar permiso de notificaciones" onPress={registerForPushNotifications} />
+            <PrimaryButton
+              label="Solicitar permiso de notificaciones"
+              icon="🔔"
+              onPress={requestNotificationPermission}
+            />
           </Card>
-          <Card style={{ marginBottom: Spacing.md }}>
-            <PrimaryButton label="Solicitar permiso de ubicación" onPress={requestLocationPermissions} />
+          <Card>
+            <PrimaryButton
+              label="Solicitar permiso de ubicación"
+              icon="📍"
+              onPress={requestLocationPermissions}
+            />
           </Card>
         </Section>
 
+        {/* ─── Datos ───────────────────────────────────────────────────── */}
         <Section title="Datos">
           <Card style={{ marginBottom: Spacing.md }}>
-            <GhostButton label="Restablecer toda la app (borrar datos)" onPress={handleClearAll} />
+            <GhostButton label="Limpiar caché de datos online" onPress={handleClearCache} />
+          </Card>
+          <Card style={{ marginBottom: Spacing.md }}>
+            <GhostButton label="Restablecer toda la app (borrar datos)" onPress={handleReset} />
           </Card>
         </Section>
 
+        {/* ─── Acerca de ────────────────────────────────────────────────── */}
         <Section title="Acerca de">
           <Card>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Text style={{ ...Typography.body, color: Colors.text }}>Versión</Text>
-              <Text style={{ ...Typography.caption, color: Colors.textMuted }}>1.0.0 (MVP)</Text>
+              <Text style={[Typography.bodyBold, { color: Colors.text }]}>Versión</Text>
+              <Text style={[Typography.captionBold, { color: Colors.textMuted }]}>1.1.0</Text>
             </Row>
-            <Row style={{ justifyContent: 'space-between', marginTop: Spacing.xs }}>
-              <Text style={{ ...Typography.body, color: Colors.text }}>Stack</Text>
-              <Text style={{ ...Typography.caption, color: Colors.textMuted }}>Expo SDK 58 · React Native · TypeScript</Text>
+            <Divider />
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Text style={[Typography.bodyBold, { color: Colors.text }]}>Stack</Text>
+              <Text style={[Typography.captionBold, { color: Colors.textMuted }]}>
+                Expo SDK 58 · RN 0.88 · TS
+              </Text>
             </Row>
-            <Row style={{ justifyContent: 'space-between', marginTop: Spacing.xs }}>
-              <Text style={{ ...Typography.body, color: Colors.text }}>Fuente de intervalos</Text>
-              <Text style={{ ...Typography.caption, color: Colors.textMuted }}>Dataset local + APIs automotrices (futuro)</Text>
+            <Divider />
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Text style={[Typography.bodyBold, { color: Colors.text }]}>Intervalos</Text>
+              <Text style={[Typography.captionBold, { color: Colors.textMuted }]}>
+                NHTSA + catálogo + ajuste técnico
+              </Text>
+            </Row>
+            <Divider />
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Text style={[Typography.bodyBold, { color: Colors.text }]}>Conectividad</Text>
+              <Text style={[Typography.captionBold, { color: connectivity.isInternetReachable ? Colors.ok : Colors.danger }]}>
+                {connectivity.label}
+              </Text>
             </Row>
           </Card>
         </Section>
       </Screen>
     </SafeArea>
+  );
+}
+
+function TextInputNumber({
+  value,
+  onChange,
+  suffix,
+}: {
+  value: number;
+  onChange: (v: number) => void;
+  suffix: string;
+}) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  return (
+    <View style={{ marginTop: Spacing.xs }}>
+      <View
+        style={{
+          backgroundColor: Colors.surface2,
+          borderWidth: 1,
+          borderColor: Colors.line,
+          borderRadius: 6,
+          paddingHorizontal: Spacing.md,
+          paddingVertical: Spacing.md,
+          flexDirection: 'row',
+          alignItems: 'center',
+        }}
+      >
+        <Text
+          onPress={() => {
+            const n = parseInt(text) || 0;
+            setText(String(Math.max(0, n - 100)));
+            onChange(Math.max(0, n - 100));
+          }}
+          suppressHighlighting
+          style={{ fontSize: 20, fontWeight: '800', color: Colors.accent, paddingHorizontal: 6 }}
+        >
+          −
+        </Text>
+        <Text
+          style={{
+            ...Typography.h3,
+            color: Colors.text,
+            flex: 1,
+            textAlign: 'center',
+            fontVariant: ['tabular-nums'],
+          }}
+        >
+          {text}
+        </Text>
+        <Text
+          onPress={() => {
+            const n = parseInt(text) || 0;
+            setText(String(n + 100));
+            onChange(n + 100);
+          }}
+          suppressHighlighting
+          style={{ fontSize: 20, fontWeight: '800', color: Colors.accent, paddingHorizontal: 6 }}
+        >
+          +
+        </Text>
+      </View>
+      <Text style={[Typography.caption, { color: Colors.textDim, marginTop: 4 }]}>{suffix}</Text>
+    </View>
   );
 }

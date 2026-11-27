@@ -1,182 +1,367 @@
-/** Resumen / Inicio */
+/** Resumen / Inicio — panel de control del vehículo */
 
-import React, { useEffect } from 'react';
-import { Alert, View, Text, TouchableOpacity } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { Text } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useApp, useVehicles, useTasks, useParts } from '../../context/AppContext';
-import { useMaintenanceLookup } from '../../services/maintenanceLookup';
-import { useKmTracking } from '../../services/locationTracking';
-import { SafeArea, Screen, Section, Card, PrimaryButton, SecondaryButton, GhostButton, ProgressBar, Pill, GearIcon, VehicleBadge, TopBar, Row, Col, Divider } from '../../components/UI';
+import * as Haptics from 'expo-haptics';
+import {
+  useApp,
+  useTasks,
+  useParts,
+  useVehicleHealth,
+  useHydrated,
+} from '../../context/AppContext';
+import { isTrackingVehicle } from '../../services/locationTracking';
+import {
+  SafeArea,
+  Screen,
+  Section,
+  Card,
+  PrimaryButton,
+  SecondaryButton,
+  GhostButton,
+  ProgressBar,
+  Pill,
+  GearIcon,
+  VehicleBadge,
+  TopBar,
+  Row,
+  Col,
+  Divider,
+  StatTile,
+  ConnectionBadge,
+  EmptyState,
+  GearSpinner,
+} from '../../components/UI';
+import { VehicleSwitcher } from '../../components/VehicleSwitcher';
 import { Colors, Spacing, Typography } from '../../theme/colors';
-import { formatKm, formatDate, getTaskStatus, getPartStatus } from '../../utils/helpers';
+import { formatKm, formatDate } from '../../utils/helpers';
 
 export default function ResumenScreen() {
   const router = useRouter();
-  const { state, dispatch } = useApp();
-  const vehicles = useVehicles();
+  const { state, dispatch, connectivity, selectedVehicle, refreshOnline, generatePlan } = useApp();
   const tasks = useTasks();
   const parts = useParts();
-  const settings = state.settings;
-  const { fetchRules } = useMaintenanceLookup();
-  const { start, stop, isTracking } = useKmTracking(vehicles[0]?.id || null);
+  const health = useVehicleHealth();
+  const hydrated = useHydrated();
+  const [refreshing, setRefreshing] = useState(false);
 
-  const activeVehicle = vehicles[0];
+  const vehicle = selectedVehicle;
+  const gpsActive = isTrackingVehicle(vehicle?.id);
 
-  useEffect(() => {
-    if (activeVehicle) {
-      fetchRules(activeVehicle.brand, activeVehicle.model, activeVehicle.year, activeVehicle.vin);
-      if (settings.useGpsTracking) start();
+  const vehicleTasks = useMemo(
+    () => (vehicle ? tasks.filter(t => t.vehicleId === vehicle.id) : []),
+    [tasks, vehicle]
+  );
+  const vehicleParts = useMemo(
+    () => (vehicle ? parts.filter(p => p.vehicleId === vehicle.id) : []),
+    [parts, vehicle]
+  );
+
+  /** El próximo evento: el más cercano entre tareas y repuestos. */
+  const nextEvent = useMemo(() => {
+    if (!vehicle) return null;
+    const candidates = [
+      ...vehicleTasks.map(t => ({
+        kind: 'task' as const,
+        id: t.id,
+        name: t.name,
+        status: t.status,
+        nextKm: t.nextKm,
+        nextDate: t.nextDate,
+        intervalKm: t.intervalKm,
+      })),
+      ...vehicleParts.map(p => ({
+        kind: 'part' as const,
+        id: p.id,
+        name: p.commercialName,
+        status: p.status,
+        nextKm: p.nextKm,
+        nextDate: p.nextDate,
+        intervalKm: p.intervalKm,
+      })),
+    ].filter(c => c.status !== 'ok' || c.nextKm - vehicle.currentKm < c.intervalKm);
+
+    if (!candidates.length) return null;
+    return candidates.sort((a, b) => a.nextKm - b.nextKm)[0];
+  }, [vehicleTasks, vehicleParts, vehicle]);
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      if (connectivity.isInternetReachable) {
+        await refreshOnline(vehicle?.id, true);
+      }
+      if (vehicle && vehicleTasks.length === 0) {
+        await generatePlan(vehicle.id);
+      }
+    } finally {
+      setRefreshing(false);
     }
-    return () => stop();
-  }, [activeVehicle?.id]);
+  }, [connectivity.isInternetReachable, refreshOnline, generatePlan, vehicle, vehicleTasks.length]);
 
-  useEffect(() => {
-    if (!activeVehicle) return;
-    const now = Date.now();
-    const currentKm = activeVehicle.currentKm;
+  const handleMarkDone = () => {
+    if (!nextEvent || !vehicle) return;
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    if (nextEvent.kind === 'task') {
+      dispatch({
+        type: 'MARK_TASK_DONE',
+        payload: { taskId: nextEvent.id, km: vehicle.currentKm, date: Date.now() },
+      });
+    } else {
+      dispatch({
+        type: 'UPSERT_PART',
+        payload: {
+          ...vehicleParts.find(p => p.id === nextEvent.id)!,
+          installKm: vehicle.currentKm,
+          installDate: Date.now(),
+          nextKm: vehicle.currentKm + nextEvent.intervalKm,
+          nextDate: Date.now() + 180 * 24 * 60 * 60 * 1000,
+          status: 'ok',
+          updatedAt: Date.now(),
+        },
+      });
+    }
+  };
 
-    tasks.forEach(t => {
-      if (t.vehicleId !== activeVehicle.id) return;
-      const nextKm = t.lastKm + t.intervalKm;
-      const nextDate = t.lastDate + t.intervalMonths * 30 * 24 * 60 * 60 * 1000;
-      const kmLeft = nextKm - currentKm;
-      const daysLeft = Math.ceil((nextDate - now) / (24 * 60 * 60 * 1000));
-      let status: 'ok' | 'soon' | 'overdue' = 'ok';
-      if (kmLeft <= 0 || daysLeft <= 0) status = 'overdue';
-      else if (kmLeft <= settings.notifySoonKm || daysLeft <= settings.notifySoonDays) status = 'soon';
-      if (status !== t.status || nextKm !== t.nextKm || nextDate !== t.nextDate) {
-        dispatch({ type: 'UPSERT_TASK', payload: { ...t, nextKm, nextDate, status, updatedAt: Date.now() } });
-      }
-    });
-
-    parts.forEach(p => {
-      if (p.vehicleId !== activeVehicle.id) return;
-      const nextKm = p.installKm + p.intervalKm;
-      const nextDate = p.installDate + p.intervalMonths * 30 * 24 * 60 * 60 * 1000;
-      const kmLeft = nextKm - currentKm;
-      const daysLeft = Math.ceil((nextDate - now) / (24 * 60 * 60 * 1000));
-      let status: 'ok' | 'soon' | 'overdue' = 'ok';
-      if (kmLeft <= 0 || daysLeft <= 0) status = 'overdue';
-      else if (kmLeft <= settings.notifySoonKm || daysLeft <= settings.notifySoonDays) status = 'soon';
-      if (status !== p.status || nextKm !== p.nextKm || nextDate !== p.nextDate) {
-        dispatch({ type: 'UPSERT_PART', payload: { ...p, nextKm, nextDate, status, updatedAt: Date.now() } });
-      }
-    });
-  }, [activeVehicle?.currentKm, activeVehicle?.id]);
-
-  const vehicleTasks = activeVehicle ? tasks.filter(t => t.vehicleId === activeVehicle.id) : [];
-  const soonTasks = vehicleTasks.filter(t => t.status === 'soon' || t.status === 'overdue');
-  const nextTask = soonTasks.sort((a, b) => (a.nextKm - activeVehicle.currentKm) - (b.nextKm - activeVehicle.currentKm))[0];
-
-  if (!activeVehicle) {
+  if (!hydrated) {
     return (
       <SafeArea>
+        <TopBar title="Zaja Motor" />
         <Screen>
           <Card style={{ alignItems: 'center', padding: 40 }}>
-            <GearIcon size={48} />
-            <Text style={{ ...Typography.h2, color: Colors.text, marginTop: Spacing.md }}>Sin vehículos</Text>
-            <Text style={{ ...Typography.body, color: Colors.textMuted, marginTop: Spacing.xs, textAlign: 'center' }}>
-              Agrega tu primer vehículo para empezar a gestionar su mantenimiento.
+            <GearSpinner size={40} />
+            <Text style={[Typography.body, { color: Colors.textMuted, marginTop: Spacing.md }]}>
+              Cargando tus datos...
             </Text>
-            <PrimaryButton label="Agregar vehículo" onPress={() => router.push('/vehiculo')} style={{ marginTop: Spacing.lg, width: '100%' }} />
           </Card>
         </Screen>
       </SafeArea>
     );
   }
 
-  const progress = nextTask ? Math.min(1, Math.max(0, 1 - (nextTask.nextKm - activeVehicle.currentKm) / nextTask.intervalKm)) : 0;
+  if (!vehicle) {
+    return (
+      <SafeArea>
+        <TopBar title="Zaja Motor" action={<GearIcon onPress={() => router.push('/ajustes')} size={24} />} />
+        <Screen>
+          <EmptyState
+            title="Sin vehículos"
+            message="Agrega tu primer vehículo para empezar a gestionar su mantenimiento."
+            action={
+              <PrimaryButton
+                label="Agregar vehículo"
+                onPress={() => router.push('/vehiculo')}
+                icon="＋"
+              />
+            }
+          />
+        </Screen>
+      </SafeArea>
+    );
+  }
+
+  const progress = nextEvent
+    ? Math.min(1, Math.max(0, 1 - (nextEvent.nextKm - vehicle.currentKm) / nextEvent.intervalKm))
+    : 0;
+
+  const healthColor =
+    health.score >= 85 ? Colors.ok : health.score >= 55 ? Colors.warn : Colors.danger;
 
   return (
     <SafeArea>
-      <TopBar title="Zaja Motor" action={<GearIcon onPress={() => router.push('/ajustes')} size={24} />} />
-      <Screen>
-        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md }}>
-          <VehicleBadge initials={activeVehicle.brand[0] + activeVehicle.model[0]} />
-          <View style={{ flex: 1 }}>
-            <Text style={{ ...Typography.h3, color: Colors.text }}>{activeVehicle.brand} {activeVehicle.model}</Text>
-            <Text style={{ ...Typography.caption, color: Colors.textMuted }}>
-              {activeVehicle.year} · {activeVehicle.plate} {activeVehicle.vin ? `· VIN: ${activeVehicle.vin.slice(-6)}` : ''}
-            </Text>
-          </View>
-          <View style={{ alignItems: 'flex-end' }}>
-            <Text style={{ ...Typography.h2, color: Colors.text, fontWeight: '600' }}>{formatKm(activeVehicle.currentKm)}</Text>
-            <Text style={{ ...Typography.caption, color: Colors.textMuted }}>km actuales</Text>
-            {isTracking && <Text style={{ ...Typography.eyebrow, color: Colors.accent, marginTop: 2 }}>GPS activo</Text>}
-          </View>
+      <TopBar
+        title="Zaja Motor"
+        subtitle={vehicle.brand + ' ' + vehicle.model}
+        action={
+          <Row style={{ gap: Spacing.sm }}>
+            <ConnectionBadge online={connectivity.isInternetReachable} label={connectivity.label} />
+            <GearIcon onPress={() => router.push('/ajustes')} size={24} />
+          </Row>
+        }
+      />
+      <Screen refreshing={refreshing} onRefresh={handleRefresh}>
+        <VehicleSwitcher />
+
+        {/* ─── Tarjeta del vehículo ─────────────────────────────────────── */}
+        <Card style={{ marginBottom: Spacing.lg }}>
+          <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <Row style={{ gap: Spacing.md, flex: 1 }}>
+              <VehicleBadge initials={(vehicle.brand[0] || '') + (vehicle.model[0] || '')} />
+              <Col>
+                <Text style={[Typography.h3, { color: Colors.text }]}>
+                  {vehicle.brand} {vehicle.model}
+                </Text>
+                <Text style={[Typography.captionBold, { color: Colors.textMuted, marginTop: 2 }]}>
+                  {vehicle.year} · {vehicle.plate}
+                </Text>
+                {vehicle.vin ? (
+                  <Text style={[Typography.caption, { color: Colors.textDim, marginTop: 1 }]}>
+                    VIN ...{vehicle.vin.slice(-6)}
+                  </Text>
+                ) : null}
+              </Col>
+            </Row>
+            <Col style={{ alignItems: 'flex-end' }}>
+              <Text style={[Typography.metric, { color: Colors.accent }]}>
+                {formatKm(vehicle.currentKm)}
+              </Text>
+              <Text style={[Typography.captionBold, { color: Colors.textMuted }]}>KM ACTUALES</Text>
+              {gpsActive && (
+                <Pill variant="ok" style={{ marginTop: 4 }}>
+                  GPS ACTIVO
+                </Pill>
+              )}
+            </Col>
+          </Row>
         </Card>
 
+        {/* ─── Salud del vehículo ──────────────────────────────────────── */}
+        <Card style={{ marginBottom: Spacing.lg }}>
+          <Row style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={[Typography.h4, { color: Colors.text }]}>Salud del vehículo</Text>
+            <Text style={[Typography.h3, { color: healthColor }]}>{health.score}%</Text>
+          </Row>
+          <ProgressBar progress={health.score / 100} color={healthColor} height={8} style={{ marginTop: Spacing.sm }} />
+          <Text style={[Typography.captionBold, { color: healthColor, marginTop: Spacing.xs }]}>
+            {health.label.toUpperCase()}
+          </Text>
+          <Divider />
+          <Row style={{ gap: Spacing.sm }}>
+            <StatTile label="Vencidos" value={String(health.overdue)} color={health.overdue ? Colors.danger : Colors.text} icon="⚠" />
+            <StatTile label="Próximos" value={String(health.soon)} color={health.soon ? Colors.warn : Colors.text} icon="⏱" />
+            <StatTile label="Al día" value={String(health.ok)} color={Colors.ok} icon="✓" />
+          </Row>
+        </Card>
+
+        {/* ─── Próximo servicio ────────────────────────────────────────── */}
         <Section title="Próximo servicio">
-          {nextTask ? (
+          {nextEvent ? (
             <Card>
               <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <Col>
-                  <Text style={{ ...Typography.h3, color: Colors.text }}>{nextTask.name}</Text>
-                  <Text style={{ ...Typography.caption, color: Colors.textMuted, marginTop: 2 }}>
-                    Cada {formatKm(nextTask.intervalKm)} · {nextTask.intervalMonths} meses
+                  <Text style={[Typography.h3, { color: Colors.text }]}>{nextEvent.name}</Text>
+                  <Text style={[Typography.captionBold, { color: Colors.textMuted, marginTop: 2 }]}>
+                    CADA {formatKm(nextEvent.intervalKm)} · {nextEvent.kind === 'part' ? 'REPUESTO' : 'MANTENIMIENTO'}
                   </Text>
                 </Col>
-                <Pill variant={nextTask.status}>{nextTask.status === 'overdue' ? 'VENCIDO' : nextTask.status === 'soon' ? 'PRONTO' : 'OK'}</Pill>
+                <Pill variant={nextEvent.status}>
+                  {nextEvent.status === 'overdue' ? 'VENCIDO' : nextEvent.status === 'soon' ? 'PRONTO' : 'OK'}
+                </Pill>
               </Row>
               <Divider />
               <Row style={{ justifyContent: 'space-between', marginTop: Spacing.sm }}>
                 <Col>
-                  <Text style={{ ...Typography.caption, color: Colors.textMuted }}>Faltan</Text>
-                  <Text style={{ ...Typography.h2, color: Colors.accent, fontWeight: '600' }}>
-                    {formatKm(Math.max(0, nextTask.nextKm - activeVehicle.currentKm))}
+                  <Text style={[Typography.captionBold, { color: Colors.textMuted }]}>FALTAN</Text>
+                  <Text style={[Typography.h2, { color: Colors.accent }]}>
+                    {formatKm(Math.max(0, nextEvent.nextKm - vehicle.currentKm))}
                   </Text>
                 </Col>
                 <Col style={{ alignItems: 'flex-end' }}>
-                  <Text style={{ ...Typography.caption, color: Colors.textMuted }}>Último</Text>
-                  <Text style={{ ...Typography.body, color: Colors.text }}>{formatKm(nextTask.lastKm)} km · {formatDate(nextTask.lastDate)}</Text>
+                  <Text style={[Typography.captionBold, { color: Colors.textMuted }]}>FECHA</Text>
+                  <Text style={[Typography.bodyBold, { color: Colors.text }]}>
+                    {formatDate(nextEvent.nextDate)}
+                  </Text>
                 </Col>
               </Row>
-              <ProgressBar progress={progress} style={{ marginTop: Spacing.md }} />
+              <ProgressBar
+                progress={progress}
+                color={nextEvent.status === 'overdue' ? Colors.danger : Colors.accent}
+                style={{ marginTop: Spacing.md }}
+              />
               <PrimaryButton
                 label="Marcar como hecho"
-                onPress={() => {
-                  dispatch({ type: 'MARK_TASK_DONE', payload: { taskId: nextTask.id, km: activeVehicle.currentKm, date: Date.now() } });
-                }}
+                icon="✓"
+                onPress={handleMarkDone}
                 style={{ marginTop: Spacing.md }}
               />
             </Card>
           ) : (
-            <Card style={{ alignItems: 'center', padding: 30 }}>
-              <GearIcon size={32} />
-              <Text style={{ ...Typography.body, color: Colors.textMuted, marginTop: Spacing.sm, textAlign: 'center' }}>
-                No hay mantenimientos configurados. Ve a la pestaña Mantenimiento.
-              </Text>
-            </Card>
+            <EmptyState
+              title="Todo al día"
+              message="No hay mantenimientos próximos. Genera el plan automático desde la pestaña Mantenimiento."
+              icon="✓"
+              action={
+                <PrimaryButton
+                  label="Generar plan"
+                  icon="⚙"
+                  onPress={() => router.push('/mantenimiento')}
+                />
+              }
+            />
           )}
         </Section>
 
-        {soonTasks.length > 1 && (
-          <Section title="Próximos mantenimientos" action={<GhostButton label="Ver todos" onPress={() => router.push('/mantenimiento')} />}>
-            {soonTasks.slice(1, 4).map(task => (
-              <Card key={task.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: Spacing.md, marginBottom: Spacing.sm }}>
-                <View style={{ flex: 1 }}>
-                  <Row style={{ alignItems: 'center', gap: Spacing.sm }}>
-                    <GearIcon size={18} />
-                    <Text style={{ ...Typography.body, color: Colors.text }}>{task.name}</Text>
-                  </Row>
-                  <Text style={{ ...Typography.caption, color: Colors.textMuted, marginTop: 2 }}>
-                    Faltan {formatKm(Math.max(0, task.nextKm - activeVehicle.currentKm))} · {formatDate(task.nextDate)}
-                  </Text>
-                </View>
-                <Pill variant={task.status}>{task.status === 'overdue' ? 'VENCIDO' : 'PRONTO'}</Pill>
-              </Card>
-            ))}
+        {/* ─── Próximos mantenimientos ─────────────────────────────────── */}
+        {vehicleTasks.filter(t => t.status !== 'ok').length > 1 && (
+          <Section
+            title="Requieren atención"
+            action={<GhostButton label="Ver todos" onPress={() => router.push('/mantenimiento')} />}
+          >
+            {vehicleTasks
+              .filter(t => t.status !== 'ok')
+              .slice(0, 4)
+              .map(task => (
+                <Card
+                  key={task.id}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: Spacing.md,
+                    marginBottom: Spacing.sm,
+                  }}
+                >
+                  <Col style={{ flex: 1 }}>
+                    <Row style={{ alignItems: 'center', gap: Spacing.sm }}>
+                      <GearIcon size={18} />
+                      <Text style={[Typography.bodyBold, { color: Colors.text }]}>{task.name}</Text>
+                    </Row>
+                    <Text style={[Typography.captionBold, { color: Colors.textMuted, marginTop: 3 }]}>
+                      FALTAN {formatKm(Math.max(0, task.nextKm - vehicle.currentKm))} · {formatDate(task.nextDate)}
+                    </Text>
+                  </Col>
+                  <Pill variant={task.status}>{task.status === 'overdue' ? 'VENCIDO' : 'PRONTO'}</Pill>
+                </Card>
+              ))}
           </Section>
         )}
 
+        {/* ─── Estado de datos online ──────────────────────────────────── */}
+        {state.lastSyncMessage && (
+          <Card style={{ marginBottom: Spacing.lg, backgroundColor: Colors.surface2 }}>
+            <Row style={{ gap: Spacing.sm }}>
+              <Text style={{ fontSize: 16 }}>{connectivity.isInternetReachable ? '☁' : '⚠'}</Text>
+              <Text style={[Typography.captionBold, { color: Colors.textMuted, flex: 1 }]}>
+                {state.lastSyncMessage}
+              </Text>
+            </Row>
+          </Card>
+        )}
+
+        {/* ─── Acciones rápidas ────────────────────────────────────────── */}
         <Section title="Acciones rápidas">
           <Row style={{ gap: Spacing.md, flexWrap: 'wrap' }}>
-            <PrimaryButton label="Registrar mantenimiento" onPress={() => router.push('/mantenimiento')} style={{ flex: 1, minWidth: 160 }} />
-            <SecondaryButton label="Agregar repuesto" onPress={() => router.push('/repuesto')} style={{ flex: 1, minWidth: 160 }} />
+            <PrimaryButton
+              label="Registrar mantenimiento"
+              icon="🔧"
+              onPress={() => router.push('/mantenimiento')}
+              style={{ flex: 1, minWidth: 160 }}
+            />
+            <SecondaryButton
+              label="Agregar repuesto"
+              icon="＋"
+              onPress={() => router.push('/repuesto')}
+              style={{ flex: 1, minWidth: 160 }}
+            />
           </Row>
           <Row style={{ gap: Spacing.md, flexWrap: 'wrap', marginTop: Spacing.md }}>
             <GhostButton label="Editar vehículo" onPress={() => router.push('/vehiculo')} />
             <GhostButton label="Ver repuestos" onPress={() => router.push('/repuestos')} />
+            <GhostButton
+              label={state.syncing ? 'Sincronizando...' : 'Actualizar datos'}
+              onPress={handleRefresh}
+            />
           </Row>
         </Section>
       </Screen>
