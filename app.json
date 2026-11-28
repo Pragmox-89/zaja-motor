@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Torko",
-    "slug": "torko",
+    "slug": "zaja-motor",
     "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -15,7 +15,11 @@
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Torko usa tu ubicación para estimar los kilómetros que recorres y avisarte a tiempo del mantenimiento.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "Torko usa tu ubicación para estimar los kilómetros que recorres y avisarte a tiempo del mantenimiento.",
-        "UIBackgroundModes": ["location", "fetch", "remote-notification"]
+        "UIBackgroundModes": [
+          "location",
+          "fetch",
+          "remote-notification"
+        ]
       }
     },
     "android": {
@@ -39,7 +43,9 @@
         "android.permission.INTERNET",
         "android.permission.ACCESS_NETWORK_STATE"
       ],
-      "blockedPermissions": ["android.permission.SCHEDULE_EXACT_ALARM"]
+      "blockedPermissions": [
+        "android.permission.SCHEDULE_EXACT_ALARM"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -82,8 +88,8 @@
         }
       },
       "apiConfig": {
-        "maintenanceScheduleUrl": null,
-        "maintenanceScheduleKey": null
+        "maintenanceScheduleUrl": {},
+        "maintenanceScheduleKey": {}
       },
       "eas": {
         "projectId": "289aafcb-3827-42e2-839a-7dd0b4c3a719"
