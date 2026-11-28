@@ -5,7 +5,6 @@ import { Alert, Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useApp, useTasks, useHydrated } from '../../context/AppContext';
-import { makeVehicleKey } from '../../services/maintenanceLookup';
 import {
   SafeArea,
   Screen,
@@ -40,11 +39,6 @@ export default function MantenimientoScreen() {
     () => (vehicle ? tasks.filter(t => t.vehicleId === vehicle.id) : []),
     [tasks, vehicle]
   );
-
-  const lookup = useMemo(() => {
-    if (!vehicle) return null;
-    return state.lookupCache.find(r => r.vehicleKey === makeVehicleKey(vehicle.brand, vehicle.model, vehicle.year));
-  }, [state.lookupCache, vehicle]);
 
   const handleGenerate = useCallback(
     async (silent = false) => {
@@ -203,26 +197,6 @@ export default function MantenimientoScreen() {
         <VehicleSwitcher />
 
         {/* ─── Origen de los intervalos ────────────────────────────────── */}
-        {lookup && (
-          <Card style={{ marginBottom: Spacing.lg, backgroundColor: Colors.surface2 }}>
-            <Row style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-              <Row style={{ gap: Spacing.sm, flex: 1 }}>
-                <Text style={{ fontSize: 15 }}>{lookup.online ? '☁' : '📚'}</Text>
-                <Col>
-                  <Text style={[Typography.bodyBold, { color: Colors.text }]}>
-                    {lookup.online ? 'Intervalos obtenidos online' : 'Catálogo local (offline)'}
-                  </Text>
-                  <Text style={[Typography.caption, { color: Colors.textMuted, marginTop: 1 }]}>
-                    Actualizado {formatDate(lookup.fetchedAt)}
-                    {lookup.vehicleSpec?.fuelType ? ` · ${lookup.vehicleSpec.fuelType}` : ''}
-                  </Text>
-                </Col>
-              </Row>
-              <Pill variant={lookup.online ? 'ok' : 'default'}>{lookup.online ? 'ONLINE' : 'LOCAL'}</Pill>
-            </Row>
-          </Card>
-        )}
-
         {/* ─── Generar plan ────────────────────────────────────────────── */}
         {vehicleTasks.length === 0 ? (
           <EmptyState

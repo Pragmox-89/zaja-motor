@@ -57,6 +57,7 @@ async function ensureChannels() {
 }
 
 export async function registerForPushNotifications(): Promise<string | null> {
+  if (Platform.OS === 'web') return null; // no soportado en web
   await ensureChannels();
   const { status: existing } = await Notifications.getPermissionsAsync();
   let finalStatus = existing;
@@ -75,6 +76,7 @@ export async function registerForPushNotifications(): Promise<string | null> {
 
 /** Pide permisos de notificaciones locales (sin token push). */
 export async function requestNotificationPermission(): Promise<boolean> {
+  if (Platform.OS === 'web') return false; // no soportado en web
   await ensureChannels();
   const { status: existing } = await Notifications.getPermissionsAsync();
   if (existing === 'granted') return true;
@@ -333,6 +335,7 @@ export async function listScheduledNotifications() {
 
 /** Envía una notificación de prueba inmediata. */
 export async function sendTestNotification() {
+  if (Platform.OS === 'web') return; // no soportado en web
   await ensureChannels();
   await Notifications.scheduleNotificationAsync({
     content: {

@@ -54,10 +54,10 @@ export function PartForm({ vehicle, part, onSaved, onCancel }: Props) {
     intervalKm: part?.intervalKm?.toString() ?? '',
     intervalMonths: part?.intervalMonths?.toString() ?? '',
     price: part?.price?.toString() ?? '',
-    notes: part?.notes ?? '',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [matched, setMatched] = useState(false);
+  const [priceTier, setPriceTier] = useState<'economico' | 'intermedio' | 'premium' | null>(null);
 
   // ─── Autocompletado por nombre comercial ────────────────────────────────
   const auto = useMemo(() => {
@@ -83,9 +83,9 @@ export function PartForm({ vehicle, part, onSaved, onCancel }: Props) {
       category: auto.category ?? prev.category,
       intervalKm: String(auto.intervalKm),
       intervalMonths: String(auto.intervalMonths),
-      notes: prev.notes || auto.notes || '',
     }));
     setMatched(true);
+    setPriceTier(null);
     Haptics.selectionAsync().catch(() => {});
   }, [auto?.matched, auto?.definition?.label]);
 
@@ -131,7 +131,7 @@ export function PartForm({ vehicle, part, onSaved, onCancel }: Props) {
       brand: part?.brand,          // se conserva si venía de datos previos
       partNumber: part?.partNumber,
       price: form.price ? parseFloat(form.price) : undefined,
-      notes: form.notes.trim() || undefined,
+      notes: part?.notes,          // se conserva si venía de datos previos
       autoInterval: matched,
       matchedLabel: auto?.definition?.label,
       status: 'ok',
@@ -269,19 +269,60 @@ export function PartForm({ vehicle, part, onSaved, onCancel }: Props) {
         hint={matched ? 'Automático según el catálogo' : 'Editable'}
       />
 
-      <Input
-        label="Precio S/ (opcional)"
-        value={form.price}
-        onChangeText={t => setForm({ ...form, price: t })}
-        keyboardType="decimal-pad"
-        placeholder="180.00"
-      />
-      <Input
-        label="Notas (opcional)"
-        value={form.notes}
-        onChangeText={t => setForm({ ...form, notes: t })}
-        placeholder="Observaciones..."
-      />
+      <View>
+        <Text style={[Typography.captionBold, { color: Colors.textMuted, marginBottom: Spacing.xs, textTransform: 'uppercase', letterSpacing: 0.9 }]}>
+          Precios de referencia (automáticos)
+        </Text>
+        {auto?.matched && auto.priceTiers ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm }}>
+            {(['economico', 'intermedio', 'premium'] as const).map(tier => {
+              const labels = { economico: 'Económico', intermedio: 'Intermedio', premium: 'Premium' };
+              const val = auto.priceTiers![tier];
+              const min = val.split('–')[0].replace('S/', '');
+              const selected = priceTier === tier;
+              return (
+                <Text
+                  key={tier}
+                  onPress={() => {
+                    setPriceTier(tier);
+                    setForm(prev => ({ ...prev, price: min }));
+                  }}
+                  suppressHighlighting
+                  style={{
+                    ...Typography.captionBold,
+                    color: selected ? Colors.accentText : Colors.accent,
+                    backgroundColor: selected ? Colors.accent : Colors.surface2,
+                    borderWidth: 1,
+                    borderColor: selected ? Colors.accent : Colors.line,
+                    borderRadius: 999,
+                    paddingVertical: 7,
+                    paddingHorizontal: 12,
+                    overflow: 'hidden',
+                  }}
+                >
+                  {labels[tier]} {val}
+                </Text>
+              );
+            })}
+          </View>
+        ) : (
+          <Text style={[Typography.caption, { color: Colors.textDim }]}>
+            Escribe el nombre del repuesto para ver precios de referencia
+          </Text>
+        )}
+        <View style={{ marginTop: Spacing.sm }}>
+          <Input
+            label="Precio S/ (opcional)"
+            value={form.price}
+            onChangeText={t => {
+              setForm({ ...form, price: t });
+              setPriceTier(null);
+            }}
+            keyboardType="decimal-pad"
+            placeholder="Ej: 85.00"
+          />
+        </View>
+      </View>
 
       <Divider />
 

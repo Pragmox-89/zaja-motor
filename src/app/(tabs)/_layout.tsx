@@ -11,6 +11,7 @@ const ICONS: Record<string, string> = {
   vehiculos: '▦',
   mantenimiento: '✧',
   repuestos: '◷',
+  historial: '◔',
 };
 
 export default function TabsLayout() {
@@ -54,6 +55,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="vehiculos" options={{ title: 'Vehículos' }} />
       <Tabs.Screen name="mantenimiento" options={{ title: 'Mantenimiento' }} />
       <Tabs.Screen name="repuestos" options={{ title: 'Repuestos' }} />
+      <Tabs.Screen name="historial" options={{ title: 'Historial' }} />
     </Tabs>
   );
 }
