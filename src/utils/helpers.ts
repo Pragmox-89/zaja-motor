@@ -27,34 +27,26 @@ export function generateId(): string {
 }
 
 export function getTaskStatus(
-  task: { lastKm: number; intervalKm: number; lastDate: number; intervalMonths: number },
+  task: { lastKm: number; intervalKm: number },
   currentKm: number,
-  notifySoonKm: number,
-  notifySoonDays: number
+  notifySoonKm: number
 ): 'ok' | 'soon' | 'overdue' {
-  const now = Date.now();
   const nextKm = task.lastKm + task.intervalKm;
-  const nextDate = task.lastDate + task.intervalMonths * 30 * 24 * 60 * 60 * 1000;
   const kmLeft = nextKm - currentKm;
-  const daysLeft = Math.ceil((nextDate - now) / (24 * 60 * 60 * 1000));
-  if (kmLeft <= 0 || daysLeft <= 0) return 'overdue';
-  if (kmLeft <= notifySoonKm || daysLeft <= notifySoonDays) return 'soon';
+  if (kmLeft <= 0) return 'overdue';
+  if (kmLeft <= notifySoonKm) return 'soon';
   return 'ok';
 }
 
 export function getPartStatus(
-  part: { installKm: number; intervalKm: number; installDate: number; intervalMonths: number },
+  part: { installKm: number; intervalKm: number },
   currentKm: number,
-  notifySoonKm: number,
-  notifySoonDays: number
+  notifySoonKm: number
 ): 'ok' | 'soon' | 'overdue' {
-  const now = Date.now();
   const nextKm = part.installKm + part.intervalKm;
-  const nextDate = part.installDate + part.intervalMonths * 30 * 24 * 60 * 60 * 1000;
   const kmLeft = nextKm - currentKm;
-  const daysLeft = Math.ceil((nextDate - now) / (24 * 60 * 60 * 1000));
-  if (kmLeft <= 0 || daysLeft <= 0) return 'overdue';
-  if (kmLeft <= notifySoonKm || daysLeft <= notifySoonDays) return 'soon';
+  if (kmLeft <= 0) return 'overdue';
+  if (kmLeft <= notifySoonKm) return 'soon';
   return 'ok';
 }
 

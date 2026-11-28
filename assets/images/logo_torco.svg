@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Torko — logo</title>
+  <rect width="1024" height="1024" fill="#121417"/>
+  <g>
+    <rect x="468.61" y="204.80" width="86.79" height="79.87" fill="#FF6B1A" transform="rotate(0 512 512)"/>
+    <rect x="468.61" y="204.80" width="86.79" height="79.87" fill="#FF6B1A" transform="rotate(45 512 512)"/>
+    <rect x="468.61" y="204.80" width="86.79" height="79.87" fill="#FF6B1A" transform="rotate(90 512 512)"/>
+    <rect x="468.61" y="204.80" width="86.79" height="79.87" fill="#FF6B1A" transform="rotate(135 512 512)"/>
+    <rect x="468.61" y="204.80" width="86.79" height="79.87" fill="#FF6B1A" transform="rotate(180 512 512)"/>
+    <rect x="468.61" y="204.80" width="86.79" height="79.87" fill="#FF6B1A" transform="rotate(225 512 512)"/>
+    <rect x="468.61" y="204.80" width="86.79" height="79.87" fill="#FF6B1A" transform="rotate(270 512 512)"/>
+    <rect x="468.61" y="204.80" width="86.79" height="79.87" fill="#FF6B1A" transform="rotate(315 512 512)"/>
+    <circle cx="512" cy="512" r="227.33" fill="#FF6B1A"/>
+  </g>
+  <g fill="#121417">
+    <rect x="358.40" y="358.40" width="307.20" height="61.44"/>
+    <rect x="481.28" y="358.40" width="61.44" height="307.20"/>
+  </g>
+</svg>

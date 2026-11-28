@@ -283,7 +283,7 @@ export async function rescheduleNotifications(ctx: NotificationContext): Promise
     try {
       await Notifications.scheduleNotificationAsync({
         content: {
-          title: '⚙️ Zaja Motor',
+          title: '⚙️ Torko',
           body: 'Tu vehículo está al día. Revisa el kilometraje y el plan.',
           data: { type: 'summary', url: '/' },
           color: '#F5A623',
@@ -336,7 +336,7 @@ export async function sendTestNotification() {
   await ensureChannels();
   await Notifications.scheduleNotificationAsync({
     content: {
-      title: '⚙️ Zaja Motor',
+      title: '⚙️ Torko',
       body: 'Las notificaciones funcionan correctamente.',
       color: '#F5A623',
       sound: 'default',

@@ -227,7 +227,7 @@ export default function MantenimientoScreen() {
         {vehicleTasks.length === 0 ? (
           <EmptyState
             title="Sin plan de mantenimiento"
-            message={`Zaja Motor busca los intervalos de ${vehicle.brand} ${vehicle.model} ${vehicle.year} y crea las tareas automáticamente.`}
+            message={`Torko busca los intervalos de ${vehicle.brand} ${vehicle.model} ${vehicle.year} y crea las tareas automáticamente.`}
             action={
               <PrimaryButton
                 label={state.syncing ? 'Buscando...' : 'Generar plan automático'}

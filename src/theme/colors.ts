@@ -1,37 +1,41 @@
 export { Typography, Fonts } from './typography';
 
+/**
+ * Paleta oficial Torko
+ * Fondo #121417 · Superficies #1E2227 · Acento naranja #FF6B1A
+ */
 export const Colors = {
-  // Base oscuro "taller/automotriz"
-  bg: '#161920',
-  surface: '#21252E',
-  surface2: '#1C2029',
-  surface3: '#2A2F3A',
-  line: '#343B47',
-  lineStrong: '#414957',
+  // Base oscuro
+  bg: '#121417',
+  surface: '#1E2227',
+  surface2: '#1A1D22',
+  surface3: '#262B31',
+  line: '#2E343B',
+  lineStrong: '#3A414A',
 
   // Texto
-  text: '#F0F3F7',
-  textMuted: '#9AA5B4',
-  textDim: '#616B7A',
+  text: '#F2F2F2',
+  textMuted: '#9AA0A6',
+  textDim: '#6B7076',
 
-  // Acento ámbar industrial
-  accent: '#F5A623',
-  accentText: '#14161B',
-  accentSoft: '#F5A62322',
-  accentGlow: '#F5A62333',
+  // Acento naranja Torko
+  accent: '#FF6B1A',
+  accentText: '#121417',
+  accentSoft: '#FF6B1A22',
+  accentGlow: '#FF6B1A33',
 
-  // Estados
-  ok: '#6FC287',
-  okSoft: '#6FC28722',
-  warn: '#F5A623',
-  warnSoft: '#F5A62322',
-  danger: '#E86F5A',
-  dangerSoft: '#E86F5A22',
+  // Estados de repuestos
+  ok: '#2ECC71',        // al día
+  okSoft: '#2ECC7122',
+  warn: '#FFD600',      // próximo a cambiar
+  warnSoft: '#FFD60022',
+  danger: '#E53935',    // vencido
+  dangerSoft: '#E5393522',
   info: '#5B9BD5',
   infoSoft: '#5B9BD522',
 
   // Overlay
-  overlay: 'rgba(22,25,32,0.9)',
+  overlay: 'rgba(18,20,23,0.9)',
 };
 
 export const Spacing = {
@@ -58,7 +62,7 @@ export const Shadows = {
     elevation: 10,
   },
   glow: {
-    shadowColor: '#F5A623',
+    shadowColor: '#FF6B1A',
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.5,
     shadowRadius: 12,

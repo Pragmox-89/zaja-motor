@@ -127,7 +127,7 @@ export default function ResumenScreen() {
   if (!hydrated) {
     return (
       <SafeArea>
-        <TopBar title="Zaja Motor" />
+        <TopBar title="Torko" />
         <Screen>
           <Card style={{ alignItems: 'center', padding: 40 }}>
             <GearSpinner size={40} />
@@ -143,7 +143,7 @@ export default function ResumenScreen() {
   if (!vehicle) {
     return (
       <SafeArea>
-        <TopBar title="Zaja Motor" action={<GearIcon onPress={() => router.push('/ajustes')} size={24} />} />
+        <TopBar title="Torko" action={<GearIcon onPress={() => router.push('/ajustes')} size={24} />} />
         <Screen>
           <EmptyState
             title="Sin vehículos"
@@ -171,7 +171,7 @@ export default function ResumenScreen() {
   return (
     <SafeArea>
       <TopBar
-        title="Zaja Motor"
+        title="Torko"
         subtitle={vehicle.brand + ' ' + vehicle.model}
         action={
           <Row style={{ gap: Spacing.sm }}>

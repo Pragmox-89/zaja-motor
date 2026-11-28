@@ -87,34 +87,26 @@ const initialState: State = {
 // ============================================================================
 
 export function computeTaskStatus(
-  task: { lastKm: number; intervalKm: number; lastDate: number; intervalMonths: number },
+  task: { lastKm: number; intervalKm: number },
   currentKm: number,
-  notifySoonKm: number,
-  notifySoonDays: number
+  notifySoonKm: number
 ): 'ok' | 'soon' | 'overdue' {
-  const now = Date.now();
   const nextKm = task.lastKm + task.intervalKm;
-  const nextDate = task.lastDate + task.intervalMonths * MONTH_MS;
   const kmLeft = nextKm - currentKm;
-  const daysLeft = Math.ceil((nextDate - now) / (24 * 60 * 60 * 1000));
-  if (kmLeft <= 0 || daysLeft <= 0) return 'overdue';
-  if (kmLeft <= notifySoonKm || daysLeft <= notifySoonDays) return 'soon';
+  if (kmLeft <= 0) return 'overdue';
+  if (kmLeft <= notifySoonKm) return 'soon';
   return 'ok';
 }
 
 export function computePartStatus(
-  part: { installKm: number; intervalKm: number; installDate: number; intervalMonths: number },
+  part: { installKm: number; intervalKm: number },
   currentKm: number,
-  notifySoonKm: number,
-  notifySoonDays: number
+  notifySoonKm: number
 ): 'ok' | 'soon' | 'overdue' {
-  const now = Date.now();
   const nextKm = part.installKm + part.intervalKm;
-  const nextDate = part.installDate + part.intervalMonths * MONTH_MS;
   const kmLeft = nextKm - currentKm;
-  const daysLeft = Math.ceil((nextDate - now) / (24 * 60 * 60 * 1000));
-  if (kmLeft <= 0 || daysLeft <= 0) return 'overdue';
-  if (kmLeft <= notifySoonKm || daysLeft <= notifySoonDays) return 'soon';
+  if (kmLeft <= 0) return 'overdue';
+  if (kmLeft <= notifySoonKm) return 'soon';
   return 'ok';
 }
 
@@ -397,21 +389,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     state.selectedVehicleId,
   ]);
 
-  // ─── Recálculo automático de estados ────────────────────────────────────
+  // ─── Recálculo automático de estados (solo por kilometraje) ─────────────
   useEffect(() => {
     if (!state.hydrated) return;
-    const { notifySoonKm, notifySoonDays } = state.settings;
+    const { notifySoonKm } = state.settings;
 
     let changed = false;
     const tasks = state.tasks.map(t => {
       const vehicle = state.vehicles.find(v => v.id === t.vehicleId);
       const currentKm = vehicle?.currentKm ?? t.lastKm;
       const nextKm = t.lastKm + t.intervalKm;
-      const nextDate = t.lastDate + t.intervalMonths * MONTH_MS;
-      const status = computeTaskStatus(t, currentKm, notifySoonKm, notifySoonDays);
-      if (status !== t.status || nextKm !== t.nextKm || nextDate !== t.nextDate) {
+      const status = computeTaskStatus(t, currentKm, notifySoonKm);
+      if (status !== t.status || nextKm !== t.nextKm) {
         changed = true;
-        return { ...t, nextKm, nextDate, status, updatedAt: Date.now() };
+        return { ...t, nextKm, nextDate: t.lastDate + t.intervalMonths * MONTH_MS, status, updatedAt: Date.now() };
       }
       return t;
     });
@@ -420,11 +411,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const vehicle = state.vehicles.find(v => v.id === p.vehicleId);
       const currentKm = vehicle?.currentKm ?? p.installKm;
       const nextKm = p.installKm + p.intervalKm;
-      const nextDate = p.installDate + p.intervalMonths * MONTH_MS;
-      const status = computePartStatus(p, currentKm, notifySoonKm, notifySoonDays);
-      if (status !== p.status || nextKm !== p.nextKm || nextDate !== p.nextDate) {
+      const status = computePartStatus(p, currentKm, notifySoonKm);
+      if (status !== p.status || nextKm !== p.nextKm) {
         changed = true;
-        return { ...p, nextKm, nextDate, status, updatedAt: Date.now() };
+        return { ...p, nextKm, nextDate: p.installDate + p.intervalMonths * MONTH_MS, status, updatedAt: Date.now() };
       }
       return p;
     });
@@ -436,7 +426,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     state.parts,
     state.vehicles,
     state.settings.notifySoonKm,
-    state.settings.notifySoonDays,
   ]);
 
   // ─── Notificaciones automáticas ─────────────────────────────────────────

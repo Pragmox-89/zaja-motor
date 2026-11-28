@@ -26,9 +26,12 @@ const MONTH_NAMES = [
 // ESTRUCTURA
 // ============================================================================
 
-export const SafeArea = ({ children, style }: { children: React.ReactNode; style?: any }) => (
-  <View style={[styles.safe, style]}>{children}</View>
-);
+export const SafeArea = ({ children, style }: { children: React.ReactNode; style?: any }) => {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.safe, { paddingTop: insets.top }, style]}>{children}</View>
+  );
+};
 
 export const Screen = ({
   children,

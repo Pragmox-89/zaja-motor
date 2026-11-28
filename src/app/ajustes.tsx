@@ -306,7 +306,7 @@ export default function SettingsScreen() {
                 const url =
                   'https://wa.me/51918417993?text=' +
                   encodeURIComponent(
-                    'Hola, vi Zaja Motor y me interesa crear una aplicación o página web. ¿Podemos conversar?'
+                    'Hola, vi Torko y me interesa crear una aplicación o página web. ¿Podemos conversar?'
                   );
                 Linking.openURL(url).catch(() =>
                   Alert.alert('Aviso', 'No se pudo abrir WhatsApp en este dispositivo.')
@@ -323,7 +323,7 @@ export default function SettingsScreen() {
                   encodeURIComponent('Interés en crear una app o página web') +
                   '&body=' +
                   encodeURIComponent(
-                    'Hola, vi Zaja Motor y me interesa crear una aplicación o página web.\n\nMi idea es la siguiente:\n\n'
+                    'Hola, vi Torko y me interesa crear una aplicación o página web.\n\nMi idea es la siguiente:\n\n'
                   );
                 Linking.openURL(url).catch(() =>
                   Alert.alert('Aviso', 'No se pudo abrir el correo en este dispositivo.')

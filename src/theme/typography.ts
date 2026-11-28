@@ -1,5 +1,5 @@
 /**
- * Tipografía — Zaja Motor
+ * Tipografía — Torko
  * Fuente Inter (legible, técnica, moderna). Pesos bold para jerarquía clara.
  */
 

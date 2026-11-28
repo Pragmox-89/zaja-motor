@@ -1,27 +1,27 @@
 {
   "expo": {
-    "name": "Zaja Motor",
-    "slug": "zaja-motor",
-    "version": "1.1.0",
+    "name": "Torko",
+    "slug": "torko",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "zajamotor",
+    "scheme": "torko",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#161920",
-    "primaryColor": "#F5A623",
+    "backgroundColor": "#121417",
+    "primaryColor": "#FF6B1A",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.rastreattore.zajamotor",
+      "bundleIdentifier": "com.rastreattore.torko",
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Zaja Motor usa tu ubicación para estimar los kilómetros que recorres y avisarte a tiempo del mantenimiento.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "Zaja Motor usa tu ubicación para estimar los kilómetros que recorres y avisarte a tiempo del mantenimiento.",
+        "NSLocationWhenInUseUsageDescription": "Torko usa tu ubicación para estimar los kilómetros que recorres y avisarte a tiempo del mantenimiento.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Torko usa tu ubicación para estimar los kilómetros que recorres y avisarte a tiempo del mantenimiento.",
         "UIBackgroundModes": ["location", "fetch", "remote-notification"]
       }
     },
     "android": {
-      "package": "com.rastreattore.zajamotor",
+      "package": "com.rastreattore.torko",
       "adaptiveIcon": {
-        "backgroundColor": "#161920",
+        "backgroundColor": "#121417",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -53,20 +53,20 @@
         {
           "image": "./assets/images/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#161920"
+          "backgroundColor": "#121417"
         }
       ],
       "expo-font",
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Zaja Motor usa tu ubicación para estimar los kilómetros que recorres y avisarte a tiempo del mantenimiento."
+          "locationAlwaysAndWhenInUsePermission": "Torko usa tu ubicación para estimar los kilómetros que recorres y avisarte a tiempo del mantenimiento."
         }
       ],
       [
         "expo-notifications",
         {
-          "color": "#F5A623",
+          "color": "#FF6B1A",
           "defaultChannel": "maintenance",
           "sounds": []
         }

@@ -53,8 +53,6 @@ export function PartForm({ vehicle, part, onSaved, onCancel }: Props) {
     installDate: part?.installDate ?? Date.now(),
     intervalKm: part?.intervalKm?.toString() ?? '',
     intervalMonths: part?.intervalMonths?.toString() ?? '',
-    brand: part?.brand ?? '',
-    partNumber: part?.partNumber ?? '',
     price: part?.price?.toString() ?? '',
     notes: part?.notes ?? '',
   });
@@ -85,7 +83,6 @@ export function PartForm({ vehicle, part, onSaved, onCancel }: Props) {
       category: auto.category ?? prev.category,
       intervalKm: String(auto.intervalKm),
       intervalMonths: String(auto.intervalMonths),
-      brand: prev.brand || auto.suggestedBrand || '',
       notes: prev.notes || auto.notes || '',
     }));
     setMatched(true);
@@ -108,8 +105,6 @@ export function PartForm({ vehicle, part, onSaved, onCancel }: Props) {
     if (!form.installKm || parseInt(form.installKm) < 0) errs.installKm = 'Km de instalación inválido';
     if (!form.intervalKm || parseInt(form.intervalKm) <= 0)
       errs.intervalKm = 'No se pudo determinar el intervalo — escríbelo';
-    if (!form.intervalMonths || parseInt(form.intervalMonths) <= 0)
-      errs.intervalMonths = 'No se pudo determinar el intervalo — escríbelo';
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -133,8 +128,8 @@ export function PartForm({ vehicle, part, onSaved, onCancel }: Props) {
       intervalMonths,
       nextKm: installKm + intervalKm,
       nextDate: form.installDate + intervalMonths * 30 * 24 * 60 * 60 * 1000,
-      brand: form.brand.trim() || undefined,
-      partNumber: form.partNumber.trim() || undefined,
+      brand: part?.brand,          // se conserva si venía de datos previos
+      partNumber: part?.partNumber,
       price: form.price ? parseFloat(form.price) : undefined,
       notes: form.notes.trim() || undefined,
       autoInterval: matched,
@@ -274,18 +269,6 @@ export function PartForm({ vehicle, part, onSaved, onCancel }: Props) {
         hint={matched ? 'Automático según el catálogo' : 'Editable'}
       />
 
-      <Input
-        label="Marca (opcional)"
-        value={form.brand}
-        onChangeText={t => setForm({ ...form, brand: t })}
-        placeholder="Bosch, Akebono, TRW, Mann..."
-      />
-      <Input
-        label="Número de parte (opcional)"
-        value={form.partNumber}
-        onChangeText={t => setForm({ ...form, partNumber: t })}
-        placeholder="BP123, 1457433780..."
-      />
       <Input
         label="Precio S/ (opcional)"
         value={form.price}

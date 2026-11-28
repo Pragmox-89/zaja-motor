@@ -1,4 +1,4 @@
-/** Tipos centrales de Zaja Motor */
+/** Tipos centrales de Torko */
 
 export type UsageType = 'normal' | 'severe';
 

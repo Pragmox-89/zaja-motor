@@ -220,7 +220,7 @@ export default function RepuestosScreen() {
         {vehicleParts.length === 0 && !showForm && (
           <EmptyState
             title="Sin repuestos registrados"
-            message="Registra las piezas que ya cambiaste. Zaja Motor calcula solo el kilometraje del próximo cambio."
+            message="Registra las piezas que ya cambiaste. Torko calcula solo el kilometraje del próximo cambio."
             action={
               <PrimaryButton
                 label="Registrar repuesto"
