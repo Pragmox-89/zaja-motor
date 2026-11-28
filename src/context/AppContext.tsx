@@ -21,6 +21,7 @@ import { useConnectivity, ConnectivityState } from '../services/connectivity';
 import { rescheduleNotifications } from '../services/notifications';
 import { startKmTracking, stopKmTracking, requestLocationPermissions } from '../services/locationTracking';
 import { lookupForVehicle, buildTasksFromRules, MaintenanceTaskLike } from '../services/maintenanceLookup';
+import { autoCompletePart, defaultIntervalFor } from '../services/partsCatalog';
 
 const STORAGE_KEYS = {
   vehicles: 'zaja:vehicles:v1',
@@ -135,11 +136,53 @@ function reducer(state: State, action: Action): State {
       };
     }
 
-    case 'UPDATE_VEHICLE':
+    case 'UPDATE_VEHICLE': {
+      const prev = state.vehicles.find(v => v.id === action.payload.id);
+      const usageChanged = !!prev && prev.usage !== action.payload.usage;
+
+      if (!usageChanged) {
+        return {
+          ...state,
+          vehicles: state.vehicles.map(v => (v.id === action.payload.id ? action.payload : v)),
+        };
+      }
+
+      // Al cambiar el tipo de uso se recalcula la vida útil de todos los
+      // repuestos y tareas de ese vehículo (particular ↔ taxi/delivery).
+      const severe = action.payload.usage === 'severe';
+      const parts = state.parts.map(p => {
+        if (p.vehicleId !== action.payload.id) return p;
+        const auto = autoCompletePart(p.commercialName, p.installKm, p.installDate, severe);
+        if (!auto.matched || !auto.intervalKm || !auto.intervalMonths) return p;
+        return {
+          ...p,
+          intervalKm: auto.intervalKm,
+          intervalMonths: auto.intervalMonths,
+          nextKm: p.installKm + auto.intervalKm,
+          nextDate: p.installDate + auto.intervalMonths * MONTH_MS,
+          updatedAt: Date.now(),
+        };
+      });
+      const tasks = state.tasks.map(t => {
+        if (t.vehicleId !== action.payload.id) return t;
+        const def = defaultIntervalFor(t.category, severe);
+        return {
+          ...t,
+          intervalKm: def.km,
+          intervalMonths: def.months,
+          nextKm: t.lastKm + def.km,
+          nextDate: t.lastDate + def.months * MONTH_MS,
+          updatedAt: Date.now(),
+        };
+      });
+
       return {
         ...state,
         vehicles: state.vehicles.map(v => (v.id === action.payload.id ? action.payload : v)),
+        parts,
+        tasks,
       };
+    }
 
     case 'SET_VEHICLES':
       return {

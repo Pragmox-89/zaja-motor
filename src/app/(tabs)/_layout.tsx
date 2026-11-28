@@ -1,8 +1,9 @@
-/** Tabs layout — Expo Router */
+/** Tabs layout — Expo Router (respetando la barra de navegación de Android) */
 
 import { Tabs } from 'expo-router';
 import React from 'react';
 import { Text, Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Typography } from '../../theme/colors';
 
 const ICONS: Record<string, string> = {
@@ -13,6 +14,9 @@ const ICONS: Record<string, string> = {
 };
 
 export default function TabsLayout() {
+  const insets = useSafeAreaInsets();
+  const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 12 : 0);
+
   return (
     <Tabs
       screenOptions={({ route }) => ({
@@ -23,8 +27,8 @@ export default function TabsLayout() {
           backgroundColor: Colors.surface2,
           borderTopWidth: 1,
           borderTopColor: Colors.line,
-          height: Platform.OS === 'ios' ? 88 : 72,
-          paddingBottom: Platform.OS === 'ios' ? 28 : 10,
+          height: (Platform.OS === 'ios' ? 78 : 62) + bottomInset,
+          paddingBottom: (Platform.OS === 'ios' ? 18 : 6) + bottomInset,
           paddingTop: 8,
         },
         tabBarLabelStyle: {

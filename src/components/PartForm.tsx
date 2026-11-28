@@ -258,26 +258,21 @@ export function PartForm({ vehicle, part, onSaved, onCancel }: Props) {
         </Col>
       </Row>
 
-      <Row style={{ gap: Spacing.md }}>
-        <Col>
-          <Input
-            label="Intervalo meses"
-            value={form.intervalMonths}
-            onChangeText={t => setForm({ ...form, intervalMonths: t })}
-            keyboardType="numeric"
-            error={errors.intervalMonths}
-            editable={!matched}
-            hint={matched ? 'Automático' : 'Editable'}
-          />
-        </Col>
-        <Col>
-          <DateField
-            label="Fecha de instalación"
-            value={form.installDate}
-            onChange={ts => setForm({ ...form, installDate: ts })}
-          />
-        </Col>
-      </Row>
+      <DateField
+        label="Fecha de instalación"
+        value={form.installDate}
+        onChange={ts => setForm({ ...form, installDate: ts })}
+      />
+
+      <Input
+        label="Intervalo meses"
+        value={form.intervalMonths}
+        onChangeText={t => setForm({ ...form, intervalMonths: t })}
+        keyboardType="numeric"
+        error={errors.intervalMonths}
+        editable={!matched}
+        hint={matched ? 'Automático según el catálogo' : 'Editable'}
+      />
 
       <Input
         label="Marca (opcional)"

@@ -14,6 +14,7 @@ import {
   Easing,
   RefreshControl,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Spacing, Radii, Typography, Shadows } from '../theme/colors';
 
 const MONTH_NAMES = [
@@ -39,9 +40,15 @@ export const Screen = ({
   style?: any;
   refreshing?: boolean;
   onRefresh?: () => void;
-}) => (
+}) => {
+  const insets = useSafeAreaInsets();
+  return (
   <ScrollView
-    contentContainerStyle={[styles.screen, style]}
+    contentContainerStyle={[
+      styles.screen,
+      { paddingBottom: 110 + Math.max(insets.bottom, 8) },
+      style,
+    ]}
     showsVerticalScrollIndicator={false}
     refreshControl={
       onRefresh ? (
@@ -57,7 +64,8 @@ export const Screen = ({
   >
     {children}
   </ScrollView>
-);
+  );
+};
 
 export const Section = ({
   children,
@@ -326,7 +334,7 @@ export const ChipSelect = <T extends string>({
   );
 };
 
-/** Campo de fecha con stepper inline (sin dependencias nativas, cross-platform). */
+/** Campo de fecha compacto con steppers (día / mes / año) — cross-platform. */
 export const DateField = ({
   label,
   value,
@@ -341,7 +349,8 @@ export const DateField = ({
   const d = new Date(value);
 
   const set = (y: number, m: number, day: number) => {
-    const next = new Date(y, m, day, d.getHours(), d.getMinutes());
+    const maxDay = new Date(y, m + 1, 0).getDate();
+    const next = new Date(y, m, Math.min(day, maxDay), 12, 0);
     onChange(next.getTime());
   };
 
@@ -349,22 +358,21 @@ export const DateField = ({
     if (field === 'day') set(d.getFullYear(), d.getMonth(), d.getDate() + delta);
     if (field === 'month') {
       const nd = new Date(d.getFullYear(), d.getMonth() + delta, 1);
-      const maxDay = new Date(nd.getFullYear(), nd.getMonth() + 1, 0).getDate();
-      set(nd.getFullYear(), nd.getMonth(), Math.min(d.getDate(), maxDay));
+      set(nd.getFullYear(), nd.getMonth(), d.getDate());
     }
-    if (field === 'year') {
-      const maxDay = new Date(d.getFullYear() + delta, d.getMonth() + 1, 0).getDate();
-      set(d.getFullYear() + delta, d.getMonth(), Math.min(d.getDate(), maxDay));
-    }
+    if (field === 'year') set(d.getFullYear() + delta, d.getMonth(), d.getDate());
   };
 
-  const stepper = (field: 'day' | 'month' | 'year', text: string) => (
+  const stepper = (caption: string, text: string, onMinus: () => void, onPlus: () => void) => (
     <View style={styles.stepper}>
-      <TouchableOpacity onPress={() => shift(field, -1)} style={styles.stepBtn} activeOpacity={0.7}>
+      <TouchableOpacity onPress={onMinus} style={styles.stepBtn} activeOpacity={0.7} hitSlop={6}>
         <Text style={styles.stepBtnText}>−</Text>
       </TouchableOpacity>
-      <Text style={styles.stepValue}>{text}</Text>
-      <TouchableOpacity onPress={() => shift(field, 1)} style={styles.stepBtn} activeOpacity={0.7}>
+      <View style={{ alignItems: 'center' }}>
+        <Text style={styles.stepValue}>{text}</Text>
+        <Text style={styles.stepCaption}>{caption}</Text>
+      </View>
+      <TouchableOpacity onPress={onPlus} style={styles.stepBtn} activeOpacity={0.7} hitSlop={6}>
         <Text style={styles.stepBtnText}>+</Text>
       </TouchableOpacity>
     </View>
@@ -372,19 +380,17 @@ export const DateField = ({
 
   return (
     <View style={[styles.inputGroup, style]}>
-      {label && <Text style={styles.inputLabel}>{label}</Text>}
-      <View style={styles.dateRow}>
-        {stepper('day', String(d.getDate()).padStart(2, '0'))}
-        {stepper('month', MONTH_NAMES[d.getMonth()])}
-        {stepper('year', String(d.getFullYear()))}
+      <View style={styles.dateHeader}>
+        {label && <Text style={styles.inputLabel}>{label}</Text>}
+        <Text onPress={() => onChange(Date.now())} suppressHighlighting style={styles.todayText}>
+          HOY
+        </Text>
       </View>
-      <TouchableOpacity
-        onPress={() => onChange(Date.now())}
-        style={styles.todayBtn}
-        activeOpacity={0.75}
-      >
-        <Text style={styles.todayText}>Hoy</Text>
-      </TouchableOpacity>
+      <View style={styles.dateRow}>
+        {stepper('DÍA', String(d.getDate()).padStart(2, '0'), () => shift('day', -1), () => shift('day', 1))}
+        {stepper('MES', MONTH_NAMES[d.getMonth()].toUpperCase(), () => shift('month', -1), () => shift('month', 1))}
+        {stepper('AÑO', String(d.getFullYear()), () => shift('year', -1), () => shift('year', 1))}
+      </View>
     </View>
   );
 };
@@ -726,6 +732,7 @@ const styles = StyleSheet.create({
   chipTextActive: { color: Colors.accentText },
 
   dateRow: { flexDirection: 'row', gap: Spacing.sm },
+  dateHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.xs },
   stepper: {
     flex: 1,
     flexDirection: 'row',
@@ -735,12 +742,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.line,
     borderRadius: Radii.sm,
-    paddingHorizontal: Spacing.xs,
-    minHeight: 50,
+    paddingHorizontal: 6,
+    paddingVertical: 8,
   },
   stepBtn: {
-    width: 30,
-    height: 38,
+    width: 26,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: Radii.sm,
@@ -748,8 +755,14 @@ const styles = StyleSheet.create({
   },
   stepBtnText: { fontSize: 18, fontWeight: '800', color: Colors.accent, lineHeight: 22 },
   stepValue: { ...Typography.h4, color: Colors.text, fontVariant: ['tabular-nums'] },
-  todayBtn: { alignSelf: 'flex-start', marginTop: Spacing.xs },
-  todayText: { ...Typography.captionBold, color: Colors.accent },
+  stepCaption: {
+    ...Typography.captionBold,
+    fontSize: 8.5,
+    color: Colors.textDim,
+    letterSpacing: 1,
+    marginTop: 1,
+  },
+  todayText: { ...Typography.captionBold, color: Colors.accent, letterSpacing: 1 },
 
   pill: {
     borderWidth: 1,

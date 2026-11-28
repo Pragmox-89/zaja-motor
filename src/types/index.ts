@@ -28,6 +28,7 @@ export type MaintenanceCategory =
   | 'pastillas_freno_tras'
   | 'discos_freno_del'
   | 'discos_freno_tras'
+  | 'zapatas_tambor'
   | 'liquido_frenos'
   | 'refrigerante'
   | 'correa_distribucion'
@@ -35,6 +36,15 @@ export type MaintenanceCategory =
   | 'bujias'
   | 'bateria'
   | 'amortiguadores'
+  | 'suspension_direccion'
+  | 'embrague'
+  | 'electrico'
+  | 'refrigeracion'
+  | 'escape'
+  | 'hidraulico'
+  | 'motor_interno'
+  | 'soportes'
+  | 'carroceria'
   | 'alineacion_balanceo'
   | 'transmision'
   | 'frenos_estacionamiento'
@@ -146,6 +156,7 @@ export const MAINTENANCE_CATEGORIES_LABELS: Record<MaintenanceCategory, string> 
   pastillas_freno_tras: 'Pastillas freno traseras',
   discos_freno_del: 'Discos freno delanteros',
   discos_freno_tras: 'Discos freno traseros',
+  zapatas_tambor: 'Zapatas / tambores de freno',
   liquido_frenos: 'Líquido de frenos',
   refrigerante: 'Refrigerante / Anticongelante',
   correa_distribucion: 'Correa de distribución',
@@ -153,6 +164,15 @@ export const MAINTENANCE_CATEGORIES_LABELS: Record<MaintenanceCategory, string> 
   bujias: 'Bujías',
   bateria: 'Batería',
   amortiguadores: 'Amortiguadores',
+  suspension_direccion: 'Suspensión y dirección',
+  embrague: 'Embrague (clutch)',
+  electrico: 'Eléctrico e inyección',
+  refrigeracion: 'Refrigeración (bomba de agua)',
+  escape: 'Sistema de escape',
+  hidraulico: 'Dirección hidráulica',
+  motor_interno: 'Motor interno',
+  soportes: 'Soportes y bases',
+  carroceria: 'Carrocería e iluminación',
   alineacion_balanceo: 'Alineación y balanceo',
   transmision: 'Aceite de transmisión',
   frenos_estacionamiento: 'Freno de estacionamiento',
@@ -171,6 +191,7 @@ export const MAINTENANCE_CATEGORIES_SHORT: Record<MaintenanceCategory, string> =
   pastillas_freno_tras: 'Pastillas tras.',
   discos_freno_del: 'Discos del.',
   discos_freno_tras: 'Discos tras.',
+  zapatas_tambor: 'Zapatas',
   liquido_frenos: 'Liq. frenos',
   refrigerante: 'Refrigerante',
   correa_distribucion: 'Correa dist.',
@@ -178,6 +199,15 @@ export const MAINTENANCE_CATEGORIES_SHORT: Record<MaintenanceCategory, string> =
   bujias: 'Bujías',
   bateria: 'Batería',
   amortiguadores: 'Amortiguadores',
+  suspension_direccion: 'Suspensión',
+  embrague: 'Embrague',
+  electrico: 'Eléctrico',
+  refrigeracion: 'Refri. agua',
+  escape: 'Escape',
+  hidraulico: 'Hidráulico',
+  motor_interno: 'Motor',
+  soportes: 'Soportes',
+  carroceria: 'Carrocería',
   alineacion_balanceo: 'Alineación',
   transmision: 'Transmisión',
   frenos_estacionamiento: 'Freno estac.',

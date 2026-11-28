@@ -1,7 +1,7 @@
 /** Pantalla de Configuración — automatizaciones, permisos y datos */
 
 import React, { useEffect, useState } from 'react';
-import { Alert, Switch, View, Text } from 'react-native';
+import { Alert, Switch, View, Text, Linking } from 'react-native';
 import { useApp, useSettings } from '../context/AppContext';
 import {
   SafeArea,
@@ -284,34 +284,53 @@ export default function SettingsScreen() {
           </Card>
         </Section>
 
-        {/* ─── Acerca de ────────────────────────────────────────────────── */}
-        <Section title="Acerca de">
+        {/* ─── Servicios Zaja ──────────────────────────────────────────── */}
+        <Section title="¿Necesitas una app o página web?">
           <Card>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <Text style={[Typography.bodyBold, { color: Colors.text }]}>Versión</Text>
-              <Text style={[Typography.captionBold, { color: Colors.textMuted }]}>1.1.0</Text>
-            </Row>
-            <Divider />
-            <Row style={{ justifyContent: 'space-between' }}>
-              <Text style={[Typography.bodyBold, { color: Colors.text }]}>Stack</Text>
-              <Text style={[Typography.captionBold, { color: Colors.textMuted }]}>
-                Expo SDK 58 · RN 0.88 · TS
-              </Text>
-            </Row>
-            <Divider />
-            <Row style={{ justifyContent: 'space-between' }}>
-              <Text style={[Typography.bodyBold, { color: Colors.text }]}>Intervalos</Text>
-              <Text style={[Typography.captionBold, { color: Colors.textMuted }]}>
-                NHTSA + catálogo + ajuste técnico
-              </Text>
-            </Row>
-            <Divider />
-            <Row style={{ justifyContent: 'space-between' }}>
-              <Text style={[Typography.bodyBold, { color: Colors.text }]}>Conectividad</Text>
-              <Text style={[Typography.captionBold, { color: connectivity.isInternetReachable ? Colors.ok : Colors.danger }]}>
-                {connectivity.label}
-              </Text>
-            </Row>
+            <Text style={[Typography.h4, { color: Colors.accent }]}>
+              Creamos aplicaciones y páginas web
+            </Text>
+            <Text style={[Typography.body, { color: Colors.textMuted, marginTop: Spacing.sm, lineHeight: 22 }]}>
+              Esta aplicación fue desarrollada por nosotros. Si quieres una app para tu
+              negocio, tu taller o tu proyecto — como esta, hecha a tu medida — escríbenos.
+              Hacemos aplicaciones móviles, páginas web y sistemas a la medida, con
+              presupuesto claro y entrega puntual.
+            </Text>
+            <Text style={[Typography.captionBold, { color: Colors.textMuted, marginTop: Spacing.sm }]}>
+              ATENCIÓN PERSONALIZADA · LIMA, PERÚ
+            </Text>
+            <PrimaryButton
+              label="Escribir por WhatsApp"
+              icon="💬"
+              onPress={() => {
+                const url =
+                  'https://wa.me/51918417993?text=' +
+                  encodeURIComponent(
+                    'Hola, vi Zaja Motor y me interesa crear una aplicación o página web. ¿Podemos conversar?'
+                  );
+                Linking.openURL(url).catch(() =>
+                  Alert.alert('Aviso', 'No se pudo abrir WhatsApp en este dispositivo.')
+                );
+              }}
+              style={{ marginTop: Spacing.lg }}
+            />
+            <SecondaryButton
+              label="Enviar correo"
+              icon="✉"
+              onPress={() => {
+                const url =
+                  'mailto:Pragmox.89@gmail.com?subject=' +
+                  encodeURIComponent('Interés en crear una app o página web') +
+                  '&body=' +
+                  encodeURIComponent(
+                    'Hola, vi Zaja Motor y me interesa crear una aplicación o página web.\n\nMi idea es la siguiente:\n\n'
+                  );
+                Linking.openURL(url).catch(() =>
+                  Alert.alert('Aviso', 'No se pudo abrir el correo en este dispositivo.')
+                );
+              }}
+              style={{ marginTop: Spacing.md }}
+            />
           </Card>
         </Section>
       </Screen>

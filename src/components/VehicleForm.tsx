@@ -260,8 +260,8 @@ export function VehicleForm({ vehicle, onSaved, onCancel }: Props) {
         label="Tipo de uso"
         scrollable={false}
         options={[
-          { value: 'normal', label: 'Normal' },
-          { value: 'severe', label: 'Intenso (taxi / delivery)' },
+          { value: 'normal', label: 'Particular' },
+          { value: 'severe', label: 'Taxi / Delivery (trabajo)' },
         ]}
         value={form.usage}
         onChange={v => setForm({ ...form, usage: v })}
