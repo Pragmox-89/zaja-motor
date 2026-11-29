@@ -1,9 +1,11 @@
 /** Vehículos — lista, alta y edición con datos online */
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useApp, useVehicles, useHydrated } from '../../context/AppContext';
 import { VehicleForm } from '../../components/VehicleForm';
+import { useConfirm } from '../../components/ConfirmDialog';
+import { AppTopBar } from '../../components/AppTopBar';
 import {
   SafeArea,
   Screen,
@@ -12,7 +14,6 @@ import {
   SecondaryButton,
   GhostButton,
   VehicleBadge,
-  TopBar,
   Row,
   Col,
   Divider,
@@ -26,7 +27,8 @@ import { formatKm, getInitials } from '../../utils/helpers';
 import { Vehicle } from '../../types';
 
 export default function VehiculosScreen() {
-  const { state, dispatch, connectivity, refreshOnline } = useApp();
+  const { state, dispatch, connectivity, refreshOnline, showToast } = useApp();
+  const { confirm, confirmDialog } = useConfirm();
   const vehicles = useVehicles();
   const hydrated = useHydrated();
   const [showForm, setShowForm] = useState(false);
@@ -48,19 +50,16 @@ export default function VehiculosScreen() {
     }
   }, [connectivity.isInternetReachable, refreshOnline, vehicles]);
 
-  const handleDelete = (id: string) => {
-    Alert.alert(
-      'Eliminar vehículo',
-      '¿Seguro que quieres eliminar este vehículo y todos sus datos?',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Eliminar',
-          style: 'destructive',
-          onPress: () => dispatch({ type: 'DELETE_VEHICLE', payload: id }),
-        },
-      ]
-    );
+  const handleDelete = async (id: string) => {
+    const ok = await confirm({
+      title: 'Eliminar vehículo',
+      message: '¿Seguro que quieres eliminar este vehículo y todos sus datos?',
+      confirmLabel: 'Eliminar',
+      destructive: true,
+    });
+    if (!ok) return;
+    dispatch({ type: 'DELETE_VEHICLE', payload: id });
+    showToast('Vehículo eliminado', 'ok');
   };
 
   const selectVehicle = (v: Vehicle) => {
@@ -71,7 +70,7 @@ export default function VehiculosScreen() {
     const map: Record<string, { tasks: number; parts: number }> = {};
     for (const v of vehicles) {
       map[v.id] = {
-        tasks: state.tasks.filter(t => t.vehicleId === v.id).length,
+        tasks: state.tasks.filter(t => t.vehicleId === v.id && !t.completed).length,
         parts: state.parts.filter(p => p.vehicleId === v.id).length,
       };
     }
@@ -81,7 +80,7 @@ export default function VehiculosScreen() {
   if (!hydrated) {
     return (
       <SafeArea>
-        <TopBar title="Mis Vehículos" />
+        <AppTopBar title="Mis Vehículos" />
         <Screen>
           <Card style={{ alignItems: 'center', padding: 40 }}>
             <GearSpinner size={40} />
@@ -93,7 +92,7 @@ export default function VehiculosScreen() {
 
   return (
     <SafeArea>
-      <TopBar
+      <AppTopBar
         title="Mis Vehículos"
         subtitle={`${vehicles.length} ${vehicles.length === 1 ? 'vehiculo' : 'vehiculos'}`}
         action={
@@ -217,6 +216,7 @@ export default function VehiculosScreen() {
           />
         )}
       </Screen>
+      {confirmDialog}
     </SafeArea>
   );
 }

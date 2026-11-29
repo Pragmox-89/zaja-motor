@@ -79,6 +79,14 @@ export interface MaintenanceTask {
   notes?: string;
   /** Marca si el intervalo fue asignado automáticamente */
   autoInterval?: boolean;
+  /** Timestamp del último marcado como "Hecho" (si lo hubo) */
+  completedAt?: number;
+  /** true = servicio ya realizado; vive en el historial y no estorba el plan */
+  completed?: boolean;
+  /** Número de veces que se completó este servicio */
+  doneCount?: number;
+  /** Costo del servicio en soles (opcional) */
+  price?: number;
   createdAt: number;
   updatedAt: number;
 }

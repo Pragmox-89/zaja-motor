@@ -4,12 +4,12 @@ import React, { useMemo, useState } from 'react';
 import { Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useApp, useHydrated } from '../../context/AppContext';
+import { AppTopBar } from '../../components/AppTopBar';
 import {
   SafeArea,
   Screen,
   Card,
   Pill,
-  TopBar,
   Row,
   Col,
   EmptyState,
@@ -36,18 +36,21 @@ export default function HistorialScreen() {
 
   const rows = useMemo(() => {
     if (!selectedVehicle) return [];
+    // Solo entran al historial los mantenimientos que el usuario marcó
+    // como "Hecho" (completedAt). Las tareas pendientes NO son historial.
     const tasks = state.tasks
-      .filter(t => t.vehicleId === selectedVehicle.id)
+      .filter(t => t.vehicleId === selectedVehicle.id && !!t.completedAt)
       .map(t => ({
         kind: 'mantenimiento' as const,
         id: t.id,
         title: t.name,
         subtitle: t.category ? MAINTENANCE_CATEGORIES_LABELS[t.category] : undefined,
-        date: t.lastDate,
+        date: t.completedAt!,
         km: t.lastKm,
         nextKm: t.nextKm,
         intervalKm: t.intervalKm,
-        price: undefined as number | undefined,
+        price: t.price,
+        times: t.doneCount ?? 1,
       }));
     const parts = state.parts
       .filter(p => p.vehicleId === selectedVehicle.id)
@@ -61,6 +64,7 @@ export default function HistorialScreen() {
         nextKm: p.nextKm,
         intervalKm: p.intervalKm,
         price: p.price,
+        times: 1,
       }));
     const all = [...tasks, ...parts].sort((a, b) => b.date - a.date);
     if (filter === 'mantenimientos') return all.filter(r => r.kind === 'mantenimiento');
@@ -71,7 +75,7 @@ export default function HistorialScreen() {
   if (!hydrated) {
     return (
       <SafeArea>
-        <TopBar title="Historial" />
+        <AppTopBar title="Historial" />
         <Screen>
           <Card style={{ alignItems: 'center', padding: 40 }}>
             <GearSpinner size={40} />
@@ -84,7 +88,7 @@ export default function HistorialScreen() {
   if (!selectedVehicle) {
     return (
       <SafeArea>
-        <TopBar title="Historial" />
+        <AppTopBar title="Historial" />
         <Screen>
           <EmptyState
             title="Sin vehículo"
@@ -98,7 +102,7 @@ export default function HistorialScreen() {
 
   return (
     <SafeArea>
-      <TopBar title="Historial" subtitle={selectedVehicle.brand + ' ' + selectedVehicle.model} />
+      <AppTopBar title="Historial" subtitle={selectedVehicle.brand + ' ' + selectedVehicle.model} />
       <Screen>
         <ChipSelect
           label="FILTRAR"
@@ -133,6 +137,7 @@ export default function HistorialScreen() {
                   <Text style={[Typography.caption, { color: Colors.textDim, marginTop: 1 }]}>
                     Próximo: {formatKm(r.nextKm)} km · cada {formatKm(r.intervalKm)}
                     {r.price != null ? ` · S/${r.price}` : ''}
+                    {r.kind === 'mantenimiento' && r.times > 1 ? ` · ${r.times} servicios` : ''}
                   </Text>
                 </Col>
                 <Pill variant={r.kind === 'repuesto' ? 'accent' : 'ok'}>

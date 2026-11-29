@@ -166,9 +166,12 @@ export async function rescheduleNotifications(ctx: NotificationContext): Promise
   const now = Date.now();
   let scheduled = 0;
 
-  const overdueTasks = tasks.filter(t => t.status === 'overdue');
+  // Las tareas completadas viven en el historial: no generan avisos.
+  const activeTasks = tasks.filter(t => !t.completed);
+
+  const overdueTasks = activeTasks.filter(t => t.status === 'overdue');
   const overdueParts = parts.filter(p => p.status === 'overdue');
-  const soonTasks = tasks.filter(t => t.status === 'soon');
+  const soonTasks = activeTasks.filter(t => t.status === 'soon');
   const soonParts = parts.filter(p => p.status === 'soon');
 
   // ─── Vencidos: aviso inmediato ───────────────────────────────────────────
@@ -239,7 +242,6 @@ export async function rescheduleNotifications(ctx: NotificationContext): Promise
     .filter(x => x.date > now)
     .sort((a, b) => a.date - b.date)
     .slice(0, 4);
-
   for (const { t, date } of datedSoon) {
     if (scheduled >= MAX_SCHEDULED) break;
     try {
@@ -281,7 +283,7 @@ export async function rescheduleNotifications(ctx: NotificationContext): Promise
   }
 
   // ─── Aviso diario de mantenimiento al día (control de operación) ─────────
-  if (overdueTasks.length === 0 && overdueParts.length === 0 && totalSoon === 0 && tasks.length + parts.length > 0) {
+  if (overdueTasks.length === 0 && overdueParts.length === 0 && totalSoon === 0 && activeTasks.length + parts.length > 0) {
     try {
       await Notifications.scheduleNotificationAsync({
         content: {

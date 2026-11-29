@@ -1,11 +1,13 @@
 /** Repuestos — piezas instaladas con próximo cambio automático */
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { Alert, View, Text } from 'react-native';
+import { View, Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useApp, useParts, useHydrated } from '../../context/AppContext';
 import { PartForm } from '../../components/PartForm';
+import { useConfirm } from '../../components/ConfirmDialog';
+import { AppTopBar } from '../../components/AppTopBar';
 import {
   SafeArea,
   Screen,
@@ -16,7 +18,6 @@ import {
   GhostButton,
   Pill,
   GearIcon,
-  TopBar,
   Row,
   Col,
   ProgressBar,
@@ -31,7 +32,8 @@ import { MAINTENANCE_CATEGORIES_LABELS } from '../../types';
 
 export default function RepuestosScreen() {
   const router = useRouter();
-  const { dispatch, connectivity, selectedVehicle } = useApp();
+  const { dispatch, connectivity, selectedVehicle, showToast } = useApp();
+  const { confirm, confirmDialog } = useConfirm();
   const parts = useParts();
   const hydrated = useHydrated();
   const [showForm, setShowForm] = useState(false);
@@ -52,15 +54,17 @@ export default function RepuestosScreen() {
     setRefreshing(false);
   }, []);
 
-  const handleDelete = (id: string) => {
-    Alert.alert('Eliminar repuesto', '¿Seguro?', [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Eliminar',
-        style: 'destructive',
-        onPress: () => dispatch({ type: 'DELETE_PART', payload: id }),
-      },
-    ]);
+  const handleDelete = async (id: string) => {
+    const part = vehicleParts.find(p => p.id === id);
+    const ok = await confirm({
+      title: 'Eliminar repuesto',
+      message: part ? `¿Eliminar "${part.commercialName}"?` : '¿Seguro?',
+      confirmLabel: 'Eliminar',
+      destructive: true,
+    });
+    if (!ok) return;
+    dispatch({ type: 'DELETE_PART', payload: id });
+    showToast('Repuesto eliminado', 'ok');
   };
 
   const handleMarkReplaced = (id: string) => {
@@ -94,7 +98,7 @@ export default function RepuestosScreen() {
   if (!hydrated) {
     return (
       <SafeArea>
-        <TopBar title="Repuestos" />
+        <AppTopBar title="Repuestos" />
         <Screen>
           <Card style={{ alignItems: 'center', padding: 40 }}>
             <GearSpinner size={40} />
@@ -107,7 +111,7 @@ export default function RepuestosScreen() {
   if (!vehicle) {
     return (
       <SafeArea>
-        <TopBar title="Repuestos" />
+        <AppTopBar title="Repuestos" />
         <Screen>
           <EmptyState
             title="Sin vehículo"
@@ -181,18 +185,18 @@ export default function RepuestosScreen() {
 
   return (
     <SafeArea>
-      <TopBar
+      <AppTopBar
         title="Repuestos"
         subtitle={vehicle.brand + ' ' + vehicle.model}
         action={
           <Row style={{ gap: Spacing.sm }}>
             <ConnectionBadge online={connectivity.isInternetReachable} label={connectivity.label} />
-            <GearIcon
+            <GhostButton
+              label="＋"
               onPress={() => {
                 setEditingId(null);
                 setShowForm(true);
               }}
-              size={24}
             />
           </Row>
         }
@@ -255,6 +259,7 @@ export default function RepuestosScreen() {
           />
         )}
       </Screen>
+      {confirmDialog}
     </SafeArea>
   );
 }

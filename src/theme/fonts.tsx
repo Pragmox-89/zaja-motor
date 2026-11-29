@@ -118,20 +118,21 @@ function TorkoSplash({ ready = false }: { ready?: boolean }) {
             ...Typography.display,
             fontSize: 44,
             color: Colors.text,
-            letterSpacing: 2,
+            letterSpacing: 4,
             marginTop: 20,
           }}
         >
-          Torko
+          TORKO
         </Text>
 
         {/* Slogan */}
         <Text
           style={{
-            ...Typography.bodyBold,
+            ...Typography.caption,
             color: Colors.textMuted,
             marginTop: 8,
             textAlign: 'center',
+            letterSpacing: 0.3,
           }}
         >
           Tu auto no avisa, Torko sí.

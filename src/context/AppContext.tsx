@@ -46,6 +46,17 @@ export type State = {
   syncing: boolean;
   /** mensajes cortos para mostrar en la UI */
   lastSyncMessage: string | null;
+  /** aviso efímero en pantalla (confirmaciones) */
+  toast: ToastState | null;
+};
+
+export type ToastKind = 'ok' | 'error' | 'info';
+
+export type ToastState = {
+  /** id incremental: permite re-disparar el mismo mensaje */
+  id: number;
+  message: string;
+  kind: ToastKind;
 };
 
 export type Action =
@@ -68,7 +79,9 @@ export type Action =
   | { type: 'SET_SELECTED_VEHICLE'; payload: string | null }
   | { type: 'RECOMPUTE'; payload: { tasks: MaintenanceTask[]; parts: SparePart[] } }
   | { type: 'SET_SYNCING'; payload: boolean }
-  | { type: 'SET_SYNC_MESSAGE'; payload: string | null };
+  | { type: 'SET_SYNC_MESSAGE'; payload: string | null }
+  | { type: 'SHOW_TOAST'; payload: { message: string; kind?: ToastKind } }
+  | { type: 'HIDE_TOAST' };
 
 const initialState: State = {
   vehicles: [],
@@ -80,6 +93,7 @@ const initialState: State = {
   hydrated: false,
   syncing: false,
   lastSyncMessage: null,
+  toast: null,
 };
 
 // ============================================================================
@@ -234,6 +248,13 @@ function reducer(state: State, action: Action): State {
                 nextKm: km + t.intervalKm,
                 nextDate: date + t.intervalMonths * MONTH_MS,
                 status: 'ok',
+                // Registro real de la intervención: sin esto el botón "Hecho"
+                // no dejaba rastro y el historial no tenía datos válidos.
+                completedAt: date,
+                // La tarea sale del plan activo y pasa al historial.
+                // Volverá a aparecer cuando se acerque su próximo ciclo.
+                completed: true,
+                doneCount: (t.doneCount ?? 0) + 1,
                 updatedAt: Date.now(),
               }
             : t
@@ -282,6 +303,19 @@ function reducer(state: State, action: Action): State {
     case 'SET_SYNC_MESSAGE':
       return { ...state, lastSyncMessage: action.payload };
 
+    case 'SHOW_TOAST':
+      return {
+        ...state,
+        toast: {
+          id: (state.toast?.id ?? 0) + 1,
+          message: action.payload.message,
+          kind: action.payload.kind ?? 'ok',
+        },
+      };
+
+    case 'HIDE_TOAST':
+      return { ...state, toast: null };
+
     default:
       return state;
   }
@@ -317,6 +351,8 @@ interface AppContextValue {
   refreshOnline: (vehicleId?: string, force?: boolean) => Promise<MaintenanceLookupResult | null>;
   /** Genera el plan de mantenimiento (online primero) para un vehículo. */
   generatePlan: (vehicleId?: string) => Promise<{ added: number; source: string; online: boolean }>;
+  /** Muestra un aviso efímero en pantalla. */
+  showToast: (message: string, kind?: ToastKind) => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -400,9 +436,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const currentKm = vehicle?.currentKm ?? t.lastKm;
       const nextKm = t.lastKm + t.intervalKm;
       const status = computeTaskStatus(t, currentKm, notifySoonKm);
+      const nextDate = t.lastDate + t.intervalMonths * MONTH_MS;
+
+      // Una tarea completada vuelve al plan activo cuando su siguiente ciclo
+      // se acerca: por kilometraje (ventana de aviso) o por fecha.
+      if (t.completed) {
+        const dueByKm = nextKm - currentKm <= notifySoonKm;
+        const dueByDate = Date.now() >= nextDate - 30 * 24 * 60 * 60 * 1000;
+        if (dueByKm || dueByDate) {
+          changed = true;
+          return { ...t, completed: false, nextKm, nextDate, status, updatedAt: Date.now() };
+        }
+        if (t.nextKm !== nextKm || t.nextDate !== nextDate || t.status !== status) {
+          changed = true;
+          return { ...t, nextKm, nextDate, status, updatedAt: Date.now() };
+        }
+        return t;
+      }
+
       if (status !== t.status || nextKm !== t.nextKm) {
         changed = true;
-        return { ...t, nextKm, nextDate: t.lastDate + t.intervalMonths * MONTH_MS, status, updatedAt: Date.now() };
+        return { ...t, nextKm, nextDate, status, updatedAt: Date.now() };
       }
       return t;
     });
@@ -589,9 +643,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [state.vehicles, state.tasks, state.selectedVehicleId]
   );
 
+  const showToast = useCallback((message: string, kind: ToastKind = 'ok') => {
+    dispatch({ type: 'SHOW_TOAST', payload: { message, kind } });
+  }, []);
+
   const value = useMemo<AppContextValue>(
-    () => ({ state, dispatch, connectivity, selectedVehicle, refreshOnline, generatePlan }),
-    [state, connectivity, selectedVehicle, refreshOnline, generatePlan]
+    () => ({ state, dispatch, connectivity, selectedVehicle, refreshOnline, generatePlan, showToast }),
+    [state, connectivity, selectedVehicle, refreshOnline, generatePlan, showToast]
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
@@ -620,6 +678,33 @@ export function useVehicle(id: string) {
 export function useTasks(vehicleId?: string) {
   const { state } = useApp();
   return vehicleId ? state.tasks.filter(t => t.vehicleId === vehicleId) : state.tasks;
+}
+
+/**
+ * Tareas del plan ACTIVO (las que aún falta hacer).
+ * Las completadas se archivan en el historial y no estorban la vista.
+ */
+export function useActiveTasks(vehicleId?: string) {
+  const { state } = useApp();
+  return useMemo(
+    () =>
+      (vehicleId ? state.tasks.filter(t => t.vehicleId === vehicleId) : state.tasks).filter(
+        t => !t.completed
+      ),
+    [state.tasks, vehicleId]
+  );
+}
+
+/** Tareas ya completadas (historial de mantenimiento). */
+export function useCompletedTasks(vehicleId?: string) {
+  const { state } = useApp();
+  return useMemo(
+    () =>
+      (vehicleId ? state.tasks.filter(t => t.vehicleId === vehicleId) : state.tasks).filter(
+        t => !!t.completed
+      ),
+    [state.tasks, vehicleId]
+  );
 }
 
 export function useParts(vehicleId?: string) {
@@ -658,7 +743,7 @@ export function useVehicleHealth(vehicleId?: string) {
   return useMemo(() => {
     if (!id) return { score: 0, overdue: 0, soon: 0, ok: 0, total: 0, label: 'Sin vehículo' };
 
-    const tasks = state.tasks.filter(t => t.vehicleId === id);
+    const tasks = state.tasks.filter(t => t.vehicleId === id && !t.completed);
     const parts = state.parts.filter(p => p.vehicleId === id);
     const all = [...tasks, ...parts];
 

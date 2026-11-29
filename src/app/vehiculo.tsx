@@ -4,7 +4,8 @@ import React, { useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useApp } from '../context/AppContext';
 import { VehicleForm } from '../components/VehicleForm';
-import { SafeArea, Screen, TopBar } from '../components/UI';
+import { AppTopBar } from '../components/AppTopBar';
+import { SafeArea, Screen } from '../components/UI';
 
 export default function VehicleFormScreen() {
   const router = useRouter();
@@ -19,7 +20,7 @@ export default function VehicleFormScreen() {
 
   return (
     <SafeArea>
-      <TopBar title={vehicle ? 'Editar vehículo' : 'Nuevo vehículo'} />
+      <AppTopBar title={vehicle ? 'Editar vehículo' : 'Nuevo vehículo'} />
       <Screen>
         {!done && (
           <VehicleForm

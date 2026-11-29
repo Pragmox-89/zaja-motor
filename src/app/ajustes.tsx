@@ -1,8 +1,10 @@
 /** Pantalla de Configuración — automatizaciones, permisos y datos */
 
 import React, { useEffect, useState } from 'react';
-import { Alert, Switch, View, Text, Linking } from 'react-native';
+import { Switch, View, Text, Linking } from 'react-native';
 import { useApp, useSettings } from '../context/AppContext';
+import { useConfirm } from '../components/ConfirmDialog';
+import { AppTopBar } from '../components/AppTopBar';
 import {
   SafeArea,
   Screen,
@@ -11,7 +13,6 @@ import {
   PrimaryButton,
   SecondaryButton,
   GhostButton,
-  TopBar,
   Row,
   Col,
   Divider,
@@ -28,7 +29,8 @@ import { requestLocationPermissions } from '../services/locationTracking';
 import { clearApiCache } from '../services/apiClient';
 
 export default function SettingsScreen() {
-  const { state, dispatch, connectivity } = useApp();
+  const { state, dispatch, connectivity, showToast } = useApp();
+  const { confirm, confirmDialog } = useConfirm();
   const settings = useSettings();
   const [scheduledCount, setScheduledCount] = useState<number | null>(null);
 
@@ -50,9 +52,9 @@ export default function SettingsScreen() {
     if (value) {
       const granted = await requestNotificationPermission();
       if (!granted) {
-        Alert.alert(
-          'Permiso denegado',
-          'Activa las notificaciones en los ajustes del sistema para recibir recordatorios.'
+        showToast(
+          'Permiso denegado — activa las notificaciones en los ajustes del sistema',
+          'error'
         );
         return;
       }
@@ -63,63 +65,56 @@ export default function SettingsScreen() {
   const handleTestNotification = async () => {
     const granted = await requestNotificationPermission();
     if (!granted) {
-      Alert.alert('Permiso denegado', 'Activa las notificaciones en los ajustes del sistema.');
+      showToast('Permiso denegado — activa las notificaciones en los ajustes del sistema', 'error');
       return;
     }
     await sendTestNotification();
-    Alert.alert('Enviada', 'Revisa la bandeja de notificaciones del teléfono.');
+    showToast('Notificación enviada — revisa la bandeja del teléfono', 'ok');
   };
 
-  const handleClearCache = () => {
-    Alert.alert('Limpiar caché online', 'Se eliminarán los datos descargados de internet. ¿Continuar?', [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Limpiar',
-        style: 'destructive',
-        onPress: async () => {
-          await clearApiCache();
-          Alert.alert('Caché limpiada', 'La próxima consulta descargará los datos de nuevo.');
-        },
+  const handleClearCache = async () => {
+    const ok = await confirm({
+      title: 'Limpiar caché online',
+      message: 'Se eliminarán los datos descargados de internet. ¿Continuar?',
+      confirmLabel: 'Limpiar',
+      destructive: true,
+    });
+    if (!ok) return;
+    await clearApiCache();
+    showToast('Caché limpiada — la próxima consulta descargará los datos de nuevo', 'ok');
+  };
+
+  const handleReset = async () => {
+    const ok = await confirm({
+      title: 'Restablecer app',
+      message: '¿Eliminar TODOS los datos (vehículos, mantenimientos, repuestos, ajustes)?',
+      confirmLabel: 'Eliminar todo',
+      destructive: true,
+    });
+    if (!ok) return;
+    dispatch({ type: 'SET_TASKS', payload: [] });
+    dispatch({ type: 'SET_PARTS', payload: [] });
+    dispatch({ type: 'SET_VEHICLES', payload: [] });
+    dispatch({
+      type: 'SET_SETTINGS',
+      payload: {
+        notificationsEnabled: true,
+        notifySoonKm: 500,
+        notifySoonDays: 30,
+        useGpsTracking: true,
+        autoLookup: true,
+        autoNotifications: true,
+        dataSaver: false,
+        theme: 'dark',
+        unit: 'km',
       },
-    ]);
-  };
-
-  const handleReset = () => {
-    Alert.alert(
-      'Restablecer app',
-      '¿Eliminar TODOS los datos (vehículos, mantenimientos, repuestos, ajustes)?',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Eliminar todo',
-          style: 'destructive',
-          onPress: () => {
-            dispatch({ type: 'SET_TASKS', payload: [] });
-            dispatch({ type: 'SET_PARTS', payload: [] });
-            dispatch({ type: 'SET_VEHICLES', payload: [] });
-            dispatch({
-              type: 'SET_SETTINGS',
-              payload: {
-                notificationsEnabled: true,
-                notifySoonKm: 500,
-                notifySoonDays: 30,
-                useGpsTracking: true,
-                autoLookup: true,
-                autoNotifications: true,
-                dataSaver: false,
-                theme: 'dark',
-                unit: 'km',
-              },
-            });
-          },
-        },
-      ]
-    );
+    });
+    showToast('App restablecida', 'ok');
   };
 
   return (
     <SafeArea>
-      <TopBar
+      <AppTopBar
         title="Ajustes"
         action={<ConnectionBadge online={connectivity.isInternetReachable} label={connectivity.label} />}
       />
@@ -170,9 +165,9 @@ export default function SettingsScreen() {
                   if (v) {
                     const granted = await requestLocationPermissions();
                     if (!granted) {
-                      Alert.alert(
-                        'Permiso denegado',
-                        'Activa el permiso de ubicación en los ajustes del sistema'
+                      showToast(
+                        'Permiso denegado — activa el permiso de ubicación en los ajustes del sistema',
+                        'error'
                       );
                       return;
                     }
@@ -309,7 +304,7 @@ export default function SettingsScreen() {
                     'Hola, vi Torko y me interesa crear una aplicación o página web. ¿Podemos conversar?'
                   );
                 Linking.openURL(url).catch(() =>
-                  Alert.alert('Aviso', 'No se pudo abrir WhatsApp en este dispositivo.')
+                  showToast('No se pudo abrir WhatsApp en este dispositivo', 'error')
                 );
               }}
               style={{ marginTop: Spacing.lg }}
@@ -326,7 +321,7 @@ export default function SettingsScreen() {
                     'Hola, vi Torko y me interesa crear una aplicación o página web.\n\nMi idea es la siguiente:\n\n'
                   );
                 Linking.openURL(url).catch(() =>
-                  Alert.alert('Aviso', 'No se pudo abrir el correo en este dispositivo.')
+                  showToast('No se pudo abrir el correo en este dispositivo', 'error')
                 );
               }}
               style={{ marginTop: Spacing.md }}
@@ -334,6 +329,7 @@ export default function SettingsScreen() {
           </Card>
         </Section>
       </Screen>
+      {confirmDialog}
     </SafeArea>
   );
 }

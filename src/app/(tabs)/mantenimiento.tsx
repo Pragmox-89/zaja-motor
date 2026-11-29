@@ -1,10 +1,12 @@
 /** Mantenimiento — plan de tareas con estados y fuente online */
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { Alert, Text } from 'react-native';
+import { Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useApp, useTasks, useHydrated } from '../../context/AppContext';
+import { useConfirm } from '../../components/ConfirmDialog';
+import { AppTopBar } from '../../components/AppTopBar';
 import {
   SafeArea,
   Screen,
@@ -15,7 +17,6 @@ import {
   GhostButton,
   Pill,
   GearIcon,
-  TopBar,
   Row,
   Col,
   ProgressBar,
@@ -29,14 +30,20 @@ import { formatKm, formatDate } from '../../utils/helpers';
 
 export default function MantenimientoScreen() {
   const router = useRouter();
-  const { state, dispatch, connectivity, selectedVehicle, generatePlan, refreshOnline } = useApp();
+  const { state, dispatch, connectivity, selectedVehicle, generatePlan, refreshOnline, showToast } = useApp();
+  const { confirm, confirmDialog } = useConfirm();
   const tasks = useTasks();
   const hydrated = useHydrated();
   const [refreshing, setRefreshing] = useState(false);
 
   const vehicle = selectedVehicle;
+  // Solo el plan pendiente: las tareas ya hechas viven en el Historial.
   const vehicleTasks = useMemo(
-    () => (vehicle ? tasks.filter(t => t.vehicleId === vehicle.id) : []),
+    () => (vehicle ? tasks.filter(t => t.vehicleId === vehicle.id && !t.completed) : []),
+    [tasks, vehicle]
+  );
+  const completedCount = useMemo(
+    () => (vehicle ? tasks.filter(t => t.vehicleId === vehicle.id && t.completed).length : 0),
     [tasks, vehicle]
   );
 
@@ -48,17 +55,15 @@ export default function MantenimientoScreen() {
         res.added > 0 ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning
       ).catch(() => {});
       if (!silent) {
-        Alert.alert(
-          res.added > 0 ? 'Plan generado' : 'Sin novedades',
+        showToast(
           res.added > 0
-            ? `Se crearon ${res.added} tareas de mantenimiento usando ${
-                res.online ? 'datos online' : 'el catálogo local'
-              }.`
-            : 'Tu plan ya está completo. Puedes editarlo o agregar tareas manualmente.'
+            ? `Plan generado: ${res.added} tareas (${res.online ? 'datos online' : 'catálogo local'})`
+            : 'Tu plan ya está completo',
+          res.added > 0 ? 'ok' : 'info'
         );
       }
     },
-    [generatePlan, vehicle]
+    [generatePlan, vehicle, showToast]
   );
 
   const handleRefresh = useCallback(async () => {
@@ -77,22 +82,27 @@ export default function MantenimientoScreen() {
 
   const handleMarkDone = (taskId: string) => {
     if (!vehicle) return;
+    const task = vehicleTasks.find(t => t.id === taskId);
+    if (!task) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     dispatch({
       type: 'MARK_TASK_DONE',
       payload: { taskId, km: vehicle.currentKm, date: Date.now() },
     });
+    showToast(`${task.name} movido al historial`, 'ok');
   };
 
-  const handleDelete = (id: string) => {
-    Alert.alert('Eliminar', '¿Eliminar esta tarea de mantenimiento?', [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Eliminar',
-        style: 'destructive',
-        onPress: () => dispatch({ type: 'DELETE_TASK', payload: id }),
-      },
-    ]);
+  const handleDelete = async (id: string) => {
+    const task = vehicleTasks.find(t => t.id === id);
+    const ok = await confirm({
+      title: 'Eliminar tarea',
+      message: task ? `¿Eliminar "${task.name}" del plan?` : '¿Eliminar esta tarea de mantenimiento?',
+      confirmLabel: 'Eliminar',
+      destructive: true,
+    });
+    if (!ok) return;
+    dispatch({ type: 'DELETE_TASK', payload: id });
+    showToast('Tarea eliminada', 'ok');
   };
 
   const grouped = useMemo(
@@ -107,7 +117,7 @@ export default function MantenimientoScreen() {
   if (!hydrated) {
     return (
       <SafeArea>
-        <TopBar title="Mantenimiento" />
+        <AppTopBar title="Mantenimiento" />
         <Screen>
           <Card style={{ alignItems: 'center', padding: 40 }}>
             <GearSpinner size={40} />
@@ -120,7 +130,7 @@ export default function MantenimientoScreen() {
   if (!vehicle) {
     return (
       <SafeArea>
-        <TopBar title="Mantenimiento" />
+        <AppTopBar title="Mantenimiento" />
         <Screen>
           <EmptyState
             title="Sin vehículo"
@@ -138,6 +148,8 @@ export default function MantenimientoScreen() {
       1,
       Math.max(0, 1 - kmLeft / Math.max(1, task.intervalKm))
     );
+    // Al marcar "Hecho" la tarea sale de esta lista y pasa al Historial;
+    // la confirmación la da el aviso en pantalla (toast).
     return (
       <Card key={task.id} style={{ marginBottom: Spacing.sm, padding: Spacing.md }}>
         <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -172,7 +184,11 @@ export default function MantenimientoScreen() {
             label="Hecho"
             icon="✓"
             onPress={() => handleMarkDone(task.id)}
-            style={{ flex: 1, minHeight: 40, paddingVertical: Spacing.sm }}
+            style={{
+              flex: 1,
+              minHeight: 40,
+              paddingVertical: Spacing.sm,
+            }}
           />
           <GhostButton label="Editar" onPress={() => router.push('/tarea?taskId=' + task.id)} />
           <GhostButton label="Eliminar" onPress={() => handleDelete(task.id)} />
@@ -183,13 +199,13 @@ export default function MantenimientoScreen() {
 
   return (
     <SafeArea>
-      <TopBar
+      <AppTopBar
         title="Mantenimiento"
         subtitle={vehicle.brand + ' ' + vehicle.model}
         action={
           <Row style={{ gap: Spacing.sm }}>
             <ConnectionBadge online={connectivity.isInternetReachable} label={connectivity.label} />
-            <GearIcon onPress={() => handleGenerate()} size={24} />
+            <GhostButton label="⟳" onPress={() => handleGenerate()} />
           </Row>
         }
       />
@@ -199,18 +215,33 @@ export default function MantenimientoScreen() {
         {/* ─── Origen de los intervalos ────────────────────────────────── */}
         {/* ─── Generar plan ────────────────────────────────────────────── */}
         {vehicleTasks.length === 0 ? (
-          <EmptyState
-            title="Sin plan de mantenimiento"
-            message={`Torko busca los intervalos de ${vehicle.brand} ${vehicle.model} ${vehicle.year} y crea las tareas automáticamente.`}
-            action={
-              <PrimaryButton
-                label={state.syncing ? 'Buscando...' : 'Generar plan automático'}
-                icon="⚙"
-                loading={state.syncing}
-                onPress={() => handleGenerate()}
-              />
-            }
-          />
+          completedCount > 0 ? (
+            <EmptyState
+              title="Todo al día"
+              message={`Completaste ${completedCount} servicio${completedCount === 1 ? '' : 's'}. No hay mantenimientos pendientes por ahora: cada tarea volverá a aparecer cuando se acerque su próximo ciclo.`}
+              icon="✓"
+              action={
+                <PrimaryButton
+                  label="Ver historial"
+                  icon="◔"
+                  onPress={() => router.push('/historial')}
+                />
+              }
+            />
+          ) : (
+            <EmptyState
+              title="Sin plan de mantenimiento"
+              message={`Torko busca los intervalos de ${vehicle.brand} ${vehicle.model} ${vehicle.year} y crea las tareas automáticamente.`}
+              action={
+                <PrimaryButton
+                  label={state.syncing ? 'Buscando...' : 'Generar plan automático'}
+                  icon="⚙"
+                  loading={state.syncing}
+                  onPress={() => handleGenerate()}
+                />
+              }
+            />
+          )
         ) : (
           <Card style={{ marginBottom: Spacing.lg }}>
             <Row style={{ justifyContent: 'space-between', alignItems: 'center' }}>
@@ -243,6 +274,29 @@ export default function MantenimientoScreen() {
           <Section title={`Al día (${grouped.ok.length})`}>{grouped.ok.map(renderTask)}</Section>
         )}
 
+        {completedCount > 0 && vehicleTasks.length > 0 && (
+          <Card
+            style={{
+              marginBottom: Spacing.lg,
+              backgroundColor: Colors.surface2,
+              borderColor: Colors.line,
+            }}
+          >
+            <Row style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+              <Col style={{ flex: 1 }}>
+                <Text style={[Typography.bodyBold, { color: Colors.text }]}>
+                  ✓ {completedCount} servicio{completedCount === 1 ? '' : 's'} completado
+                  {completedCount === 1 ? '' : 's'}
+                </Text>
+                <Text style={[Typography.caption, { color: Colors.textDim, marginTop: 1 }]}>
+                  Guardados en tu historial
+                </Text>
+              </Col>
+              <SecondaryButton label="Ver" icon="◔" onPress={() => router.push('/historial')} />
+            </Row>
+          </Card>
+        )}
+
         <Section title="Acciones">
           <Row style={{ gap: Spacing.md, flexWrap: 'wrap' }}>
             <PrimaryButton
@@ -260,6 +314,7 @@ export default function MantenimientoScreen() {
           </Row>
         </Section>
       </Screen>
+      {confirmDialog}
     </SafeArea>
   );
 }

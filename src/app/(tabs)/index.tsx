@@ -24,7 +24,6 @@ import {
   Pill,
   GearIcon,
   VehicleBadge,
-  TopBar,
   Row,
   Col,
   Divider,
@@ -34,12 +33,13 @@ import {
   GearSpinner,
 } from '../../components/UI';
 import { VehicleSwitcher } from '../../components/VehicleSwitcher';
+import { AppTopBar } from '../../components/AppTopBar';
 import { Colors, Spacing, Typography } from '../../theme/colors';
 import { formatKm, formatDate } from '../../utils/helpers';
 
 export default function ResumenScreen() {
   const router = useRouter();
-  const { state, dispatch, connectivity, selectedVehicle, refreshOnline, generatePlan } = useApp();
+  const { state, dispatch, connectivity, selectedVehicle, refreshOnline, generatePlan, showToast } = useApp();
   const tasks = useTasks();
   const parts = useParts();
   const health = useVehicleHealth();
@@ -50,7 +50,7 @@ export default function ResumenScreen() {
   const gpsActive = isTrackingVehicle(vehicle?.id);
 
   const vehicleTasks = useMemo(
-    () => (vehicle ? tasks.filter(t => t.vehicleId === vehicle.id) : []),
+    () => (vehicle ? tasks.filter(t => t.vehicleId === vehicle.id && !t.completed) : []),
     [tasks, vehicle]
   );
   const vehicleParts = useMemo(
@@ -108,6 +108,7 @@ export default function ResumenScreen() {
         type: 'MARK_TASK_DONE',
         payload: { taskId: nextEvent.id, km: vehicle.currentKm, date: Date.now() },
       });
+      showToast(`${nextEvent.name} marcado como hecho`, 'ok');
     } else {
       dispatch({
         type: 'UPSERT_PART',
@@ -121,13 +122,14 @@ export default function ResumenScreen() {
           updatedAt: Date.now(),
         },
       });
+      showToast(`${nextEvent.name} registrado como repuesto nuevo`, 'ok');
     }
   };
 
   if (!hydrated) {
     return (
       <SafeArea>
-        <TopBar title="Torko" />
+        <AppTopBar />
         <Screen>
           <Card style={{ alignItems: 'center', padding: 40 }}>
             <GearSpinner size={40} />
@@ -143,7 +145,9 @@ export default function ResumenScreen() {
   if (!vehicle) {
     return (
       <SafeArea>
-        <TopBar title="Torko" action={<GearIcon onPress={() => router.push('/ajustes')} size={24} />} />
+        <AppTopBar
+          action={<GearIcon onPress={() => router.push('/ajustes')} size={24} />}
+        />
         <Screen>
           <EmptyState
             title="Sin vehículos"
@@ -170,13 +174,11 @@ export default function ResumenScreen() {
 
   return (
     <SafeArea>
-      <TopBar
-        title="Torko"
-        subtitle={vehicle.brand + ' ' + vehicle.model}
+      <AppTopBar
         action={
           <Row style={{ gap: Spacing.sm }}>
             <ConnectionBadge online={connectivity.isInternetReachable} label={connectivity.label} />
-            <GearIcon onPress={() => router.push('/ajustes')} size={24} />
+            <GhostButton label="Ajustes" onPress={() => router.push('/ajustes')} />
           </Row>
         }
       />

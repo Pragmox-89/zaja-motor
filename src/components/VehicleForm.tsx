@@ -1,7 +1,7 @@
 /** Formulario de vehículo — autocompletado online (NHTSA) y decodificación de VIN */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Text, Alert, View } from 'react-native';
+import { Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useApp, useConnectivityState } from '../context/AppContext';
 import { fetchMakes, fetchModels, fetchVehicleByVin, MakeOption, ModelOption } from '../services/apiClient';
@@ -26,7 +26,7 @@ interface Props {
 }
 
 export function VehicleForm({ vehicle, onSaved, onCancel }: Props) {
-  const { dispatch } = useApp();
+  const { dispatch, showToast } = useApp();
   const connectivity = useConnectivityState();
   const isEditing = !!vehicle;
 
@@ -97,7 +97,7 @@ export function VehicleForm({ vehicle, onSaved, onCancel }: Props) {
     try {
       const decoded = await fetchVehicleByVin(vin);
       if (!decoded) {
-        Alert.alert('VIN no reconocido', 'No pudimos leer ese VIN. Revísalo o escríbelo manualmente.');
+        showToast('VIN no reconocido — revísalo o escríbelo manualmente', 'error');
         return;
       }
       setForm(prev => ({
@@ -113,11 +113,11 @@ export function VehicleForm({ vehicle, onSaved, onCancel }: Props) {
       );
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch {
-      Alert.alert('Sin conexión', 'No se pudo consultar el VIN. Intenta de nuevo con internet.');
+      showToast('Sin conexión — no se pudo consultar el VIN', 'error');
     } finally {
       setDecoding(false);
     }
-  }, [form.vin]);
+  }, [form.vin, showToast]);
 
   const validate = () => {
     const errs: Record<string, string> = {};

@@ -1,10 +1,12 @@
 /** Formulario de repuesto — intervalo y km de próximo cambio 100% automáticos */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Text, Alert, View } from 'react-native';
+import { Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useApp } from '../context/AppContext';
 import { autoCompletePart, suggestParts } from '../services/partsCatalog';
+import { useConfirm } from './ConfirmDialog';
+import { AppTopBar } from './AppTopBar';
 import {
   SafeArea,
   Screen,
@@ -12,7 +14,6 @@ import {
   PrimaryButton,
   SecondaryButton,
   Input,
-  TopBar,
   Row,
   Col,
   DateField,
@@ -43,7 +44,8 @@ interface Props {
 }
 
 export function PartForm({ vehicle, part, onSaved, onCancel }: Props) {
-  const { dispatch } = useApp();
+  const { dispatch, showToast } = useApp();
+  const { confirm, confirmDialog } = useConfirm();
   const isEditing = !!part;
 
   const [form, setForm] = useState({
@@ -89,14 +91,17 @@ export function PartForm({ vehicle, part, onSaved, onCancel }: Props) {
     Haptics.selectionAsync().catch(() => {});
   }, [auto?.matched, auto?.definition?.label]);
 
+  /**
+   * Aplica una sugerencia del catálogo: el nombre escrito por el usuario se
+   * REEMPLAZA por el nombre comercial que propone la app (no se concatena).
+   */
   const applySuggestion = (label: string, aliases: string[]) => {
     const suggestion = suggestions.find(s => s.label === label);
     if (!suggestion) return;
     const sample = aliases[0] ?? label;
-    setForm(prev => ({
-      ...prev,
-      commercialName: prev.commercialName.trim() ? `${prev.commercialName} ${sample}` : sample,
-    }));
+    setForm(prev => ({ ...prev, commercialName: sample }));
+    setMatched(false);
+    Haptics.selectionAsync().catch(() => {});
   };
 
   const validate = () => {
@@ -143,25 +148,25 @@ export function PartForm({ vehicle, part, onSaved, onCancel }: Props) {
     onSaved?.();
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!part) return;
-    Alert.alert('Eliminar repuesto', `¿Eliminar "${part.commercialName}"?`, [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Eliminar',
-        style: 'destructive',
-        onPress: () => {
-          dispatch({ type: 'DELETE_PART', payload: part.id });
-          onSaved?.();
-        },
-      },
-    ]);
+    const ok = await confirm({
+      title: 'Eliminar repuesto',
+      message: `¿Eliminar "${part.commercialName}"?`,
+      confirmLabel: 'Eliminar',
+      destructive: true,
+    });
+    if (!ok) return;
+    dispatch({ type: 'DELETE_PART', payload: part.id });
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    showToast('Repuesto eliminado', 'ok');
+    onSaved?.();
   };
 
   if (!vehicle) {
     return (
       <SafeArea>
-        <TopBar title="Repuesto" />
+        <AppTopBar title="Repuesto" />
         <Screen>
           <EmptyState
             title="Sin vehículo"
@@ -177,6 +182,7 @@ export function PartForm({ vehicle, part, onSaved, onCancel }: Props) {
   const nextDate = form.installDate + (parseInt(form.intervalMonths || '0') || 0) * 30 * 24 * 60 * 60 * 1000;
 
   return (
+    <>
     <Card>
       <Input
         label="Nombre comercial (Perú)"
@@ -195,6 +201,9 @@ export function PartForm({ vehicle, part, onSaved, onCancel }: Props) {
         <View style={{ marginBottom: Spacing.md }}>
           <Text style={[Typography.captionBold, { color: Colors.textMuted, marginBottom: Spacing.xs }]}>
             SUGERENCIAS DEL CATÁLOGO
+          </Text>
+          <Text style={[Typography.caption, { color: Colors.textDim, marginBottom: Spacing.sm }]}>
+            Toca una sugerencia para reemplazar el nombre y calcular el intervalo.
           </Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm }}>
             {suggestions.slice(0, 6).map(s => (
@@ -359,6 +368,8 @@ export function PartForm({ vehicle, part, onSaved, onCancel }: Props) {
         />
       )}
     </Card>
+    {confirmDialog}
+    </>
   );
 }
 

@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppProvider } from '../context/AppContext';
 import { SafeArea } from '../components/UI';
+import { ToastHost } from '../components/Toast';
 import { FontGate } from '../theme/fonts';
 import { useNotificationNavigation } from '../hooks/useNotificationNavigation';
 import { Colors } from '../theme/colors';
@@ -32,6 +33,7 @@ export default function RootLayout() {
               <Stack.Screen name="repuesto" />
               <Stack.Screen name="ajustes" />
             </Stack>
+            <ToastHost />
           </SafeArea>
         </FontGate>
       </AppProvider>

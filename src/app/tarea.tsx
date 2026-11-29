@@ -1,10 +1,12 @@
 /** Formulario de Tarea de Mantenimiento (crear/editar) — intervalos automáticos */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Text, Alert } from 'react-native';
+import { Text } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useApp, useVehicles } from '../context/AppContext';
 import { defaultIntervalFor } from '../services/partsCatalog';
+import { useConfirm } from '../components/ConfirmDialog';
+import { AppTopBar } from '../components/AppTopBar';
 import {
   SafeArea,
   Screen,
@@ -12,7 +14,6 @@ import {
   PrimaryButton,
   SecondaryButton,
   Input,
-  TopBar,
   Row,
   Col,
   ChipSelect,
@@ -36,7 +37,8 @@ const CATEGORY_ORDER: MaintenanceCategory[] = Object.keys(
 export default function TaskFormScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ taskId?: string }>();
-  const { state, dispatch } = useApp();
+  const { state, dispatch, showToast } = useApp();
+  const { confirm, confirmDialog } = useConfirm();
   const vehicles = useVehicles();
 
   const task = useMemo(
@@ -119,26 +121,25 @@ export default function TaskFormScreen() {
     router.back();
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!task) return;
-    Alert.alert('Eliminar tarea', '¿Eliminar esta tarea?', [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Eliminar',
-        style: 'destructive',
-        onPress: () => {
-          dispatch({ type: 'DELETE_TASK', payload: task.id });
-          router.back();
-        },
-      },
-    ]);
+    const ok = await confirm({
+      title: 'Eliminar tarea',
+      message: '¿Eliminar esta tarea?',
+      confirmLabel: 'Eliminar',
+      destructive: true,
+    });
+    if (!ok) return;
+    dispatch({ type: 'DELETE_TASK', payload: task.id });
+    showToast('Tarea eliminada', 'ok');
+    router.back();
   };
 
   const nextKm = parseInt(form.lastKm || '0') + parseInt(form.intervalKm || '0');
 
   return (
     <SafeArea>
-      <TopBar title={isEditing ? 'Editar mantenimiento' : 'Nuevo mantenimiento'} />
+      <AppTopBar title={isEditing ? 'Editar mantenimiento' : 'Nuevo mantenimiento'} />
       <Screen>
         <Card>
           <ChipSelect
@@ -222,6 +223,7 @@ export default function TaskFormScreen() {
           )}
         </Card>
       </Screen>
+      {confirmDialog}
     </SafeArea>
   );
 }

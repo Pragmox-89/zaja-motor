@@ -4,7 +4,8 @@ import React, { useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useApp } from '../context/AppContext';
 import { PartForm } from '../components/PartForm';
-import { SafeArea, Screen, TopBar } from '../components/UI';
+import { AppTopBar } from '../components/AppTopBar';
+import { SafeArea, Screen } from '../components/UI';
 
 export default function PartFormScreen() {
   const router = useRouter();
@@ -20,7 +21,7 @@ export default function PartFormScreen() {
 
   return (
     <SafeArea>
-      <TopBar title={part ? 'Editar repuesto' : 'Registrar repuesto'} />
+      <AppTopBar title={part ? 'Editar repuesto' : 'Registrar repuesto'} />
       <Screen>
         {!done && (
           <PartForm

@@ -594,14 +594,24 @@ export const TopBar = ({
   title,
   subtitle,
   action,
+  logo,
+  slogan,
 }: {
   title: string;
   subtitle?: string;
   action?: React.ReactNode;
+  /** Elemento a la izquierda del título (logo de la app) */
+  logo?: React.ReactNode;
+  /** Texto pequeño bajo el título */
+  slogan?: string;
 }) => (
   <View style={styles.topBar}>
     <View style={{ flex: 1 }}>
-      <Text style={styles.topBarTitle}>{title}</Text>
+      <Row style={{ alignItems: 'center', gap: Spacing.sm }}>
+        {logo}
+        <Text style={styles.topBarTitle}>{title}</Text>
+      </Row>
+      {slogan && <Text style={styles.topBarSlogan}>{slogan}</Text>}
       {subtitle && <Text style={styles.topBarSubtitle}>{subtitle}</Text>}
     </View>
     {action}
@@ -833,6 +843,12 @@ const styles = StyleSheet.create({
   },
   topBarTitle: { ...Typography.h2, color: Colors.text },
   topBarSubtitle: { ...Typography.caption, color: Colors.textMuted, marginTop: 1 },
+  topBarSlogan: {
+    ...Typography.caption,
+    color: Colors.textDim,
+    marginTop: 2,
+    letterSpacing: 0.3,
+  },
 
   navItem: { flex: 1, alignItems: 'center', paddingVertical: Spacing.xs },
   navIcon: { fontSize: 20, marginBottom: 2 },
