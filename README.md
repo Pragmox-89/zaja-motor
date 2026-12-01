@@ -62,7 +62,7 @@ npx eas build --platform android --profile preview   # APK
 
 <div align="center">
 
-**TORKO** · Desarrollado por [Pragmox](mailto:Pragmox.89@gmail.com) · Lima, Perú
+**TORKO** · Desarrollado por [Pragmox Dev](mailto:Pragmox.89@gmail.com) · Lima, Perú
 💬 [Escríbenos por WhatsApp](https://wa.me/51918417993)
 
 </div>
